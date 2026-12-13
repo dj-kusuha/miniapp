@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { extname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+const root = fileURLToPath(new URL('../../docs/', import.meta.url));
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
+  '.json': 'application/json', '.wasm': 'application/wasm' };
+const server = createServer(async (req, res) => {
+  const pathname = new URL(req.url, 'http://localhost').pathname.replace(/\/$/, '/index.html');
+  const path = resolve(root, '.' + pathname);
+  if (!path.startsWith(resolve(root) + sep)) return res.writeHead(404).end();
+  try {
+    const body = await readFile(path);
+    res.writeHead(200, { 'Content-Type': mime[extname(path)] ?? 'application/octet-stream' }).end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+const base = `http://127.0.0.1:${server.address().port}/backgammon/`;
+let browser;
+try {
+  browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH });
+  for (const variant of ['simd', 'scalar']) {
+    const context = await browser.newContext();
+    if (variant === 'scalar') {
+      await context.route('**/bg_engine_simd.wasm', (route) => route.fulfill({ status: 503 }));
+    }
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript(() => {
+      const random = Math.random;
+      const opening = [0.85, 0.02];
+      Math.random = () => opening.shift() ?? random();
+      localStorage.setItem('backgammon_speed', '0.1');
+    });
+    await page.goto(base + '?wasmPreview=1');
+    await page.locator('#loading').getByText(/準備できました/).waitFor();
+    await page.waitForFunction((expected) => {
+      const status = window.__BG_BACKEND_DIAG__;
+      return status?.wasmPreview && status.workerPool.allWasm
+        && status.mainThreadBackend.activeBackend === 'wasm'
+        && status.mainThreadBackend.wasmVariant === expected
+        && status.workerPool.wasmVariants.length === 1 && status.workerPool.wasmVariants[0] === expected;
+    }, variant);
+    await page.locator('#start').click();
+    await page.locator('#advice-button').click();
+    await page.locator('#advice').waitFor({ state: 'visible' });
+    assert.match(await page.locator('#advice').innerText(), /最善手.*\d+\/\d+/);
+    const firstSource = page.locator('#board .point.selectable, #board .bar.selectable').first();
+    await firstSource.click();
+    await firstSource.click();
+    await page.locator('#record summary').click();
+    await page.waitForFunction(() => /\d+\/\d+/.test(document.querySelector('#mat').textContent));
+    assert.equal(await page.evaluate(() => window.__BG_BACKEND_DIAG__.runtimeError), null);
+    assert.deepEqual(errors, []);
+    console.log(`miniapp ${variant}: main + Worker, game, hint, MAT`);
+    await context.close();
+  }
+
+  for (const [blocked, message] of [
+    ['**/*.wasm', /WASM バイナリの取得に失敗しました/],
+    ['**/worker.js', /Worker を初期化できませんでした/],
+  ]) {
+    const context = await browser.newContext();
+    await context.route(blocked, (route) => route.fulfill({ status: 503 }));
+    const page = await context.newPage();
+    await page.goto(base + '?wasmPreview=1');
+    await page.locator('#loading').getByText(message).waitFor();
+    assert(await page.locator('#start').isDisabled());
+    await context.close();
+  }
+  const rollback = await browser.newPage();
+  await rollback.goto(base + '?backend=js');
+  await rollback.locator('#loading').getByText(/準備できました（JS/).waitFor();
+  assert.equal(await rollback.evaluate(() => window.__BG_BACKEND_DIAG__.workerPool.activeBackend), 'js');
+  console.log('miniapp: WASM/Worker failure is visible, JS rollback works');
+} finally {
+  await browser?.close();
+  await new Promise((closed) => server.close(closed));
+}

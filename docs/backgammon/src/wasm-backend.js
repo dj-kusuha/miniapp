@@ -14,6 +14,7 @@
 import { Board, WHITE, BLACK, opponent } from './board.js';
 import { MET_LENGTH, PRE_CRAWFORD, POST_CRAWFORD } from './met-table.js';
 import { CubeHead } from './nn.js';
+import { assertLegacyAllowed, isWasmPreview, requireWasmForPreview } from './preview-policy.js';
 
 export const WASM_ABI_VERSION = 1;
 const PACKED_BOARD_BYTES = 28;
@@ -73,11 +74,18 @@ export function assertValidBackend(backend) {
  */
 export function setEngineBackend(backend) {
   assertValidBackend(backend);
+  if (backend !== 'wasm') assertLegacyAllowed('backend selection');
   configuredBackend = backend;
   if (backend !== 'auto') {
     lastFallbackReason = null;
     initFallbackReason = null;
   }
+}
+
+/** 検証用 realm の起動時に呼ぶ。この realm での JS 切り戻しを禁止する。 */
+export function enableWasmPreview() {
+  requireWasmForPreview();
+  setEngineBackend('wasm');
 }
 
 /** 現在のバックエンド設定を返す（既定 `'auto'`）。 */
@@ -771,6 +779,7 @@ export function commitPreparedWasmRuntime(
   // 状態変更・旧 runtime 破棄の前に backend 指定と prepared の妥当性を検証する。
   if (backend !== null && backend !== undefined) {
     assertValidBackend(backend);
+    if (backend !== 'wasm') assertLegacyAllowed('backend selection');
   }
   if (prepared && prepared.runtime.disposed) {
     throw new Error('解放済みの WASM runtime は commit できません');
@@ -830,6 +839,7 @@ export async function initWasmEngine({
 } = {}) {
   if (backend !== null && backend !== undefined) {
     assertValidBackend(backend);
+    if (backend !== 'wasm') assertLegacyAllowed('backend selection');
   }
   const gen = ++initGeneration;
   let prepared;
@@ -1047,10 +1057,12 @@ export function resolveEngineBackend({
   cubeHeadMatch = null,
   requireBoardObject = null,
 } = {}) {
-  const pref = backend ?? configuredBackend;
-  if (!VALID_BACKENDS.has(pref)) {
-    throw new Error(`未対応の backend 指定です: ${pref}`);
+  const requested = backend ?? configuredBackend;
+  if (!VALID_BACKENDS.has(requested)) {
+    throw new Error(`未対応の backend 指定です: ${requested}`);
   }
+  if (requested === 'js') assertLegacyAllowed('backend resolution');
+  const pref = isWasmPreview() ? 'wasm' : requested;
   if (pref === 'js') return 'js';
 
   let reason = null;

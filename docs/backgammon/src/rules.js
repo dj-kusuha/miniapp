@@ -13,6 +13,7 @@
 
 import { Board, WHITE, BLACK, opponent, direction } from './board.js';
 import { resolveEngineBackend, wasmGenerateMovesRaw } from './wasm-backend.js';
+import { assertLegacyAllowed } from './preview-policy.js';
 
 /** 出目 1 つぶんの着手。`from`/`to` が null ならバー復帰／ベアオフ。 */
 export class SingleMove {
@@ -175,6 +176,7 @@ export function boardKey(board) {
  * @returns {Move[]} 動かせなければ空配列（手番が飛ぶ）
  */
 export function generateMovesJs(board, player, die1, die2) {
+  assertLegacyAllowed('move generation');
   const sequences = [];
   const visited = die1 === die2 ? new Set() : null;
   generateRecursive(board.clone(), player, diceValues(die1, die2), [], sequences, visited);

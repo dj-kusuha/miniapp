@@ -11,6 +11,8 @@
 // SiLU モデル（'silu'）にも対応する。出力層は sigmoid の条件確率で、
 // `output_transform` に応じて独立出力または階層型累積確率を返す。
 
+import { assertLegacyAllowed } from './preview-policy.js';
+
 /** 出力ユニットの意味（engine の nn.py と同じ並び）。 */
 export const WIN = 0;
 export const WIN_GAMMON = 1;
@@ -162,6 +164,7 @@ export class NeuralNet {
    * @returns {Float32Array} 出力（`outputDim` 要素）
    */
   predict(x) {
+    assertLegacyAllowed('neural evaluation');
     const { flatFirst, biasFirst, accumulator, nonzeroIndex, nonzeroValue, isSilu } = this;
     const hidden = biasFirst.length;
     const xLen = x.length;
@@ -241,6 +244,7 @@ export class NeuralNet {
    * @returns {Float32Array[]}
    */
   predictBatch(inputs) {
+    assertLegacyAllowed('neural evaluation');
     const batchSize = inputs?.length ?? 0;
     if (batchSize === 0) return [];
     const expectedDim = this.inputDim;
@@ -261,6 +265,7 @@ export class NeuralNet {
    * @returns {Float32Array}
    */
   lastHidden(x) {
+    assertLegacyAllowed('neural evaluation');
     const { flatFirst, biasFirst, accumulator, nonzeroIndex, nonzeroValue, isSilu } = this;
     const hidden = biasFirst.length;
     const xLen = x.length;
@@ -429,6 +434,7 @@ export class CubeHead {
   }
 
   predict(hidden, context) {
+    assertLegacyAllowed('neural evaluation');
     const a1 = new Float32Array(this.mlpDim);
     for (let j = 0; j < this.mlpDim; j += 1) {
       const col = this.columnsW1[j];

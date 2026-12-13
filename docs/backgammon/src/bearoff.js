@@ -1,3 +1,5 @@
+import { assertLegacyAllowed } from './preview-policy.js';
+
 // 片側ベアオフ データベース（engine の `backgammon/bearoff.py` の移植）。
 //
 // 両者の駒が自陣に入りきると、局面は**互いに干渉しない 2 つの競走**に分解する。
@@ -195,6 +197,7 @@ export class BearoffDatabase {
    * まだ通常の局面、または決着済みなら null。
    */
   boardProbabilities(board, turn) {
+    assertLegacyAllowed('bearoff evaluation');
     if (board.hasWon(WHITE) || board.hasWon(BLACK)) return null;
     const mine = this.countsFor(board, turn);
     const theirs = this.countsFor(board, opponent(turn));

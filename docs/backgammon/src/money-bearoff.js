@@ -1,3 +1,5 @@
+import { assertLegacyAllowed } from './preview-policy.js';
+
 // BG2N v4 Money cube database reader and strict exact-root evaluator.
 //
 // Keep this format separate from bearoff.js: BGBO stores probability windows in
@@ -248,6 +250,7 @@ function evaluateRollBranch(board, turn, cube, owner, database) {
 
 /** Evaluate the complete Money root from one BG2N DB; throws on any miss. */
 export function evaluateMoneyBg2nRoot(board, turn, cube, owner, database, allowDouble = true) {
+  assertLegacyAllowed('bearoff evaluation');
   validateRoot(board, turn, cube, owner, database);
   const noDoublePoints = evaluateRollBranch(board, turn, cube, owner, database);
   const offerable = allowDouble && owner !== 'opponent';

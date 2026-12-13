@@ -20,6 +20,7 @@ import { Match, MONEY } from './src/match.js';
 import { diceValues, applySingle, nextSingles, boardKey, SingleMove, canReach, findPointMakeAction, findBearOffAction, canPlayerDouble } from './src/rules.js';
 import { toMat as buildMat } from './src/mat.js';
 import {
+  enableWasmPreview,
   getEngineBackendStatus,
   initWasmEngine,
   setEngineBackend,
@@ -42,8 +43,11 @@ const RAW_CHECKER_SEARCH_MODE = URL_PARAMS.get('checker-search');
 const EXPLICIT_CHECKER_SEARCH_MODE = ['legacy', 'staged3ply', 'full-root']
   .includes(RAW_CHECKER_SEARCH_MODE) ? RAW_CHECKER_SEARCH_MODE : null;
 const CHECKER_SEARCH_MODE = EXPLICIT_CHECKER_SEARCH_MODE ?? 'legacy';
+const WASM_PREVIEW = URL_PARAMS.get('wasmPreview') === '1';
 const RAW_BACKEND = URL_PARAMS.get('backend');
-const EXPLICIT_BACKEND = ['auto', 'wasm', 'js'].includes(RAW_BACKEND) ? RAW_BACKEND : null;
+const EXPLICIT_BACKEND = WASM_PREVIEW ? 'wasm'
+  : ['auto', 'wasm', 'js'].includes(RAW_BACKEND) ? RAW_BACKEND : null;
+if (WASM_PREVIEW) enableWasmPreview();
 
 const state = {
   net: null,
@@ -120,6 +124,7 @@ const METADATA_URL = './assets/metadata.json';
 function startThinker(modelUrl) {
   return thinker.start({
     url: new URL(modelUrl, import.meta.url).href,
+    ...(WASM_PREVIEW ? { wasmPreview: true } : {}),
     bearoffUrl: new URL(BEAROFF_URL, import.meta.url).href,
     moneyBearoffUrl: new URL(MONEY_BEAROFF_URL, import.meta.url).href,
     pruneNetUrl: new URL(PRUNE_NET_URL, import.meta.url).href,
@@ -156,6 +161,16 @@ function isWasmFailClosedError(error) {
 }
 
 async function initializeExplicitWasmBackend() {
+  if (WASM_PREVIEW) {
+    await initWasmEngine({ variant: 'auto', backend: 'wasm' });
+    state.threaded = await startThinker('./src/model.json');
+    if (!state.threaded || !thinker.backendStatus.allWasm) {
+      thinker.terminate();
+      state.threaded = false;
+      throw new Error('WASM プレビューで Worker を初期化できませんでした');
+    }
+    return;
+  }
   state.threaded = await startThinker('./src/model.json');
   if (state.threaded) {
     if (!thinker.backendStatus.allWasm) {
@@ -316,6 +331,7 @@ function updateBackendDiagnostics(initError = null) {
     isSecureContext: Boolean(globalThis.isSecureContext),
     hasSubtleCrypto: Boolean(globalThis.crypto?.subtle),
     explicitBackend: EXPLICIT_BACKEND,
+    wasmPreview: WASM_PREVIEW,
     explicitCheckerSearchMode: EXPLICIT_CHECKER_SEARCH_MODE,
     initError,
     get runtimeError() {
