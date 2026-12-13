@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   browser:
-    if: github.event.pull_request.number == 74
+    if: github.event.pull_request.number == 74 || github.head_ref == 'feat/issue578-phase4d-mini'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

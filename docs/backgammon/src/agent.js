@@ -21,7 +21,7 @@ import {
   LOSE_BACKGAMMON,
 } from './nn.js';
 import { matchWinChance, mwcWithCube, outcomeSpread, redoubleGain } from './met.js';
-import { generateMovesJs, diceValues, boardKey } from './rules.js';
+import { generateMoves, generateMovesJs, diceValues, boardKey } from './rules.js';
 import {
   Bg2nRootUnavailable,
   evaluateMoneyBg2nRoot,
@@ -487,7 +487,7 @@ export function agentFor(net, levelId, overrides = {}) {
     // （共有DB）に落ちないので、この形で渡す。
     ...(level.useBearoff === false ? { bearoff: null } : {}),
     ...overrides,
-    ...(isWasmPreview() ? { noise: 0, blotPenalty: 0 } : {}),
+    ...(isWasmPreview() ? { noise: 0 } : {}),
   });
 }
 
@@ -688,15 +688,17 @@ export class Agent {
    */
   prefetchCheckerVectors(boards, turn) {
     const cache = this.checkerVectorCache;
-    // プレビューは vectorFor の WASM 評価と同じキャッシュを使う。
-    if (isWasmPreview() || !cache || typeof this.net?.predictBatch !== 'function') return;
+    if (!cache || boards.length === 0) return;
+    // Populate the same raw-vector cache as vectorFor, with the same backend.
+    const useWasm = this.resolveBackend({ board: boards[0] }) === 'wasm';
+    if (!useWasm && typeof this.net?.predictBatch !== 'function') return;
 
     const pending = new Map();
     for (const board of boards) {
       if (this.terminalVector(board) !== null) continue;
       const key = `${turn}:${boardKey(board)}`;
       if (cache.has(key) || pending.has(key)) continue;
-      if (this.bearoff !== null) {
+      if (!useWasm && this.bearoff !== null) {
         const exact = this.bearoff.boardProbabilities(board, turn);
         if (exact !== null) {
           cache.set(key, exact);
@@ -708,8 +710,10 @@ export class Agent {
     if (pending.size === 0) return;
 
     const entries = [...pending.entries()];
-    const features = entries.map(([, board]) => encodeBoard(board, WHITE, turn));
-    const vectors = this.net.predictBatch(features);
+    const pendingBoards = entries.map(([, board]) => board);
+    const vectors = useWasm
+      ? wasmEvalBoardsVectors(this.net, this.bearoff, pendingBoards, turn)
+      : this.net.predictBatch(pendingBoards.map((board) => encodeBoard(board, WHITE, turn)));
     for (let index = 0; index < entries.length; index += 1) {
       if (cache.size >= 250_000) break;
       cache.set(entries[index][0], vectors[index]);
@@ -1927,7 +1931,9 @@ export class Agent {
     }
     if (key !== null) this.checkerSearchStats.rollExpansionMisses += 1;
 
-    const moves = generateMovesJs(board, turn, roll.die1, roll.die2);
+    const moves = generateMoves(
+      board, turn, roll.die1, roll.die2, this.resolveBackend({ board }),
+    );
     let selection;
     if (moves.length === 0) selection = { hasMoves: false, boards: [] };
     else {
