@@ -50,6 +50,7 @@ import {
   getEngineBackendStatus,
   prepareWasmRuntime,
   releaseWasmHandle,
+  enableWasmPreview,
   setEngineBackend,
 } from './wasm-backend.js';
 
@@ -192,7 +193,8 @@ self.onmessage = async (event) => {
   const { id, kind } = event.data;
   try {
     if (kind === 'load') {
-      const requestedBackend = event.data.backend;
+      if (event.data.wasmPreview === true) enableWasmPreview();
+      const requestedBackend = event.data.wasmPreview === true ? 'wasm' : event.data.backend;
       if (requestedBackend !== undefined) {
         assertValidBackend(requestedBackend);
       }

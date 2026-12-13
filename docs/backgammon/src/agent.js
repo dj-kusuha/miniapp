@@ -7,6 +7,7 @@
 // equity を求めて符号を反転**すると「自分の equity」になる。
 
 import { WHITE, opponent, encodeBoard, hasContact } from './board.js';
+import { assertLegacyAllowed, isWasmPreview } from './preview-policy.js';
 import {
   equity,
   flipPerspective,
@@ -486,6 +487,7 @@ export function agentFor(net, levelId, overrides = {}) {
     // （共有DB）に落ちないので、この形で渡す。
     ...(level.useBearoff === false ? { bearoff: null } : {}),
     ...overrides,
+    ...(isWasmPreview() ? { noise: 0, blotPenalty: 0 } : {}),
   });
 }
 
@@ -686,7 +688,8 @@ export class Agent {
    */
   prefetchCheckerVectors(boards, turn) {
     const cache = this.checkerVectorCache;
-    if (!cache || typeof this.net?.predictBatch !== 'function') return;
+    // プレビューは vectorFor の WASM 評価と同じキャッシュを使う。
+    if (isWasmPreview() || !cache || typeof this.net?.predictBatch !== 'function') return;
 
     const pending = new Map();
     for (const board of boards) {
@@ -1147,6 +1150,7 @@ export class Agent {
         this, board, turn, owner, depth, cube, match, leaf, matchCubeEfficiency, allowDouble, rollIndices, true,
       );
     }
+    assertLegacyAllowed('mwcSearch');
     const weightScale = rollIndices === null
       ? 1.0
       : rollIndices.reduce((sum, idx) => sum + ALL_ROLLS[idx].weight, 0);
@@ -1413,6 +1417,7 @@ export class Agent {
       );
     }
     const cashPolicy = actionContext === 'post_double_take' ? null : inheritedCashPolicy;
+    assertLegacyAllowed('cubefulSearch');
     const weightScale = rollIndices === null
       ? 1.0
       : rollIndices.reduce((sum, idx) => sum + ALL_ROLLS[idx].weight, 0);
