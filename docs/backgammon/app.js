@@ -160,6 +160,18 @@ function isWasmFailClosedError(error) {
   return error instanceof Error && error.message.startsWith('WASM 思考を継続できませんでした');
 }
 
+let mainAutoInitialization;
+
+async function initializeMainFallback() {
+  if (EXPLICIT_BACKEND === 'wasm' || EXPLICIT_BACKEND === 'js' || canRunMainWasmThinking()) return;
+  mainAutoInitialization ??= initWasmEngine({ variant: 'auto', backend: 'auto' })
+    .catch((error) => {
+      console.warn('メインスレッド WASM 初期化に失敗しました。JS へフォールバックします', error);
+    })
+    .then(() => updateBackendDiagnostics());
+  await mainAutoInitialization;
+}
+
 async function initializeExplicitWasmBackend() {
   if (WASM_PREVIEW) {
     await initWasmEngine({ variant: 'auto', backend: 'wasm' });
@@ -231,6 +243,7 @@ async function askCube(game, kind) {
   } else if (EXPLICIT_BACKEND === 'wasm' && !canRunMainWasmThinking()) {
     throw makeWasmFailClosedError('キューブ判断', 'WASM Worker が停止しています');
   }
+  await initializeMainFallback();
   await ensureMainMoneyBearoff(match);
   return kind === 'accept'
     ? state.agent.shouldAcceptDouble(game, match)
@@ -279,6 +292,7 @@ async function chooseMove(board, player, roll, moves, level) {
   } else if (EXPLICIT_BACKEND === 'wasm' && !canRunMainWasmThinking()) {
     throw makeWasmFailClosedError('AI 着手', 'WASM Worker が停止しています');
   }
+  await initializeMainFallback();
   return selectCheckerMove(state.agent, context, moves, player);
 }
 
@@ -397,7 +411,7 @@ NeuralNet.load('./src/model.json')
     // - `?backend=js`: Worker・メインスレッド双方を純 JS に固定する。
     // - 未指定 / `?backend=auto`: Worker は `'auto'`（WASM 優先・失敗時 JS 自動フォールバック）。
     //   Worker 稼働中はメモリ節約のためメインスレッドで WASM を別途ロードせず `'auto'`（未初期化 JS）で
-    //   UI 合法手生成を行い、Worker 非稼働時のみメインスレッド WASM 初期化（失敗時 JS 継続）を試みる。
+    //   UI 合法手生成を行う。起動時または対局中に Worker が使えず、メインで思考する時だけ WASM を初期化する。
     // - `?backend=wasm`: 思考エンジン（探索本体）として WASM 稼働を必須（fail-closed）とする。
     //   Worker 起動成功時はメモリ節約方針を維持してメインスレッドは `'js'` とし、Worker の WASM 稼働を検証する
     //   （合法手 1 件の非探索処理・UI 合法手生成・並列ヒント結果の 0-ply 参考確率表示は対象外）。
@@ -413,16 +427,7 @@ NeuralNet.load('./src/model.json')
       } else {
         setEngineBackend('auto');
         // Worker が使えない環境のみ、メインスレッドで WASM 初期化を試みる（通常は Worker 側のみでメモリ節約）。
-        if (!state.threaded) {
-          try {
-            await initWasmEngine({
-              variant: 'auto',
-              backend: 'auto',
-            });
-          } catch (error) {
-            console.warn('メインスレッド WASM 初期化に失敗しました。JS へフォールバックします', error);
-          }
-        }
+        if (!state.threaded) await initializeMainFallback();
       }
     }
 
@@ -784,6 +789,7 @@ async function rankMoves(board, player, roll, moves, level, limit = 3) {
   } else if (EXPLICIT_BACKEND === 'wasm' && !canRunMainWasmThinking()) {
     throw makeWasmFailClosedError('ヒント計算', 'WASM Worker が停止しています');
   }
+  await initializeMainFallback();
   return rankCheckerMoves(state.adviceAgent, context, moves, player, limit);
 }
 

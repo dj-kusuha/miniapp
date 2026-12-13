@@ -49,6 +49,17 @@ try {
         && status.mainThreadBackend.wasmVariant === expected
         && status.workerPool.wasmVariants.length === 1 && status.workerPool.wasmVariants[0] === expected;
     }, variant);
+    const beginnerPolicy = await page.evaluate(async () => {
+      const asset = (file) => new URL(file, location.href).href;
+      const [{ agentFor, levelById }, { NeuralNet }] = await Promise.all([
+        import(asset('src/agent.js')), import(asset('src/nn.js')),
+      ]);
+      const agent = agentFor(await NeuralNet.load(asset('src/model.json')), 'beginner');
+      return { blot: agent.blotPenalty, configuredBlot: levelById('beginner').blotPenalty, noise: agent.noise };
+    });
+    assert(beginnerPolicy.blot > 0);
+    assert.equal(beginnerPolicy.blot, beginnerPolicy.configuredBlot);
+    assert.equal(beginnerPolicy.noise, 0);
     await page.locator('#start').click();
     await page.locator('#advice-button').click();
     await page.locator('#advice').waitFor({ state: 'visible' });
@@ -61,6 +72,53 @@ try {
     assert.equal(await page.evaluate(() => window.__BG_BACKEND_DIAG__.runtimeError), null);
     assert.deepEqual(errors, []);
     console.log(`miniapp ${browserType.name()} ${variant}: main + Worker, game, hint, MAT`);
+    await context.close();
+  }
+
+  for (const expected of ['scalar', 'js']) {
+    const context = await browser.newContext();
+    let failMainWasm = false;
+    await context.route('**/*.wasm', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (failMainWasm && (expected === 'js' || path.endsWith('_simd.wasm'))) {
+        return route.fulfill({ status: 503 });
+      }
+      return route.continue();
+    });
+    await context.addInitScript(() => {
+      const random = Math.random;
+      const opening = [0.85, 0.02];
+      Math.random = () => opening.shift() ?? random();
+      const BrowserWorker = window.Worker;
+      window.Worker = class extends BrowserWorker {
+        postMessage(payload, ...rest) {
+          if (window.__failThinkingWorker && payload.kind !== 'load' && payload.kind !== 'status') {
+            queueMicrotask(() => this.onerror(new ErrorEvent('error', { message: 'test: Worker stopped' })));
+            return;
+          }
+          return super.postMessage(payload, ...rest);
+        }
+      };
+    });
+    const page = await context.newPage();
+    await page.goto(base);
+    await page.locator('#loading').getByText(/準備できました/).waitFor();
+    const initial = await page.evaluate(() => window.__BG_BACKEND_DIAG__);
+    assert.equal(initial.workerPool.allWasm, true);
+    assert.equal(initial.mainThreadBackend.wasmReady, false);
+    await page.locator('#start').click();
+
+    failMainWasm = true;
+    await page.evaluate(() => { window.__failThinkingWorker = true; });
+    await page.locator('#advice-button').click();
+    await page.locator('#advice').waitFor({ state: 'visible' });
+    assert.match(await page.locator('#advice').innerText(), /最善手.*\d+\/\d+/);
+    const status = await page.evaluate(() => window.__BG_BACKEND_DIAG__.mainThreadBackend);
+    assert.equal(status.activeBackend, expected === 'scalar' ? 'wasm' : 'js');
+    assert.equal(status.wasmVariant, expected === 'scalar' ? 'scalar' : null);
+    assert.equal(await page.evaluate(() => window.__BG_BACKEND_DIAG__.runtimeError), null);
+    await page.locator('#board .point.selectable, #board .bar.selectable').first().click();
+    console.log(`miniapp ${browserType.name()}: Worker停止後のヒント・着手 (${expected})`);
     await context.close();
   }
 
