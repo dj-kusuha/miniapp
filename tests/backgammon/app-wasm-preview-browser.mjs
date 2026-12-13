@@ -4,8 +4,9 @@ import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
-const root = fileURLToPath(new URL('../../docs/', import.meta.url));
+const { chromium, webkit } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
+const browserType = process.env.BROWSER_ENGINE === 'webkit' ? webkit : chromium;
+const root = process.env.MINIAPP_DOCS_ROOT ?? fileURLToPath(new URL('../../docs/', import.meta.url));
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
   '.json': 'application/json', '.wasm': 'application/wasm' };
 const server = createServer(async (req, res) => {
@@ -20,11 +21,12 @@ const server = createServer(async (req, res) => {
   }
 });
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
-const base = `http://127.0.0.1:${server.address().port}/backgammon/`;
+const base = process.env.MINIAPP_BASE_URL ?? `http://127.0.0.1:${server.address().port}/backgammon/`;
 let browser;
 try {
-  browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH });
+  browser = await browserType.launch({ executablePath: process.env.BROWSER_PATH });
   for (const variant of ['simd', 'scalar']) {
+    // Only the forced fallback run supplies a simulated transport failure.
     const context = await browser.newContext();
     if (variant === 'scalar') {
       await context.route('**/bg_engine_simd.wasm', (route) => route.fulfill({ status: 503 }));
@@ -58,7 +60,7 @@ try {
     await page.waitForFunction(() => /\d+\/\d+/.test(document.querySelector('#mat').textContent));
     assert.equal(await page.evaluate(() => window.__BG_BACKEND_DIAG__.runtimeError), null);
     assert.deepEqual(errors, []);
-    console.log(`miniapp ${variant}: main + Worker, game, hint, MAT`);
+    console.log(`miniapp ${browserType.name()} ${variant}: main + Worker, game, hint, MAT`);
     await context.close();
   }
 
