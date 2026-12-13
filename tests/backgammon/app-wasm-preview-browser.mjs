@@ -117,8 +117,12 @@ try {
     assert.equal(status.activeBackend, expected === 'scalar' ? 'wasm' : 'js');
     assert.equal(status.wasmVariant, expected === 'scalar' ? 'scalar' : null);
     assert.equal(await page.evaluate(() => window.__BG_BACKEND_DIAG__.runtimeError), null);
-    await page.locator('#board .point.selectable, #board .bar.selectable').first().click();
-    console.log(`miniapp ${browserType.name()}: Worker停止後のヒント・着手 (${expected})`);
+    const firstSource = page.locator('#board .point.selectable, #board .bar.selectable').first();
+    await firstSource.click();
+    await firstSource.click();
+    await page.locator('#record summary').click();
+    await page.waitForFunction(() => /\d+\/\d+/.test(document.querySelector('#mat').textContent));
+    console.log(`miniapp ${browserType.name()}: Worker停止後のヒント・着手・MAT (${expected})`);
     await context.close();
   }
 
