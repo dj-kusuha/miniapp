@@ -28,8 +28,8 @@ import { loadBearoffForTests } from './bearoff-setup.mjs';
 loadBearoffForTests();
 
 const data = JSON.parse(readFileSync(new URL('./cube-parity.json', import.meta.url)));
-const net = new NeuralNet(JSON.parse(
-  readFileSync(new URL('../../docs/backgammon/src/model.json', import.meta.url))));
+const net = NeuralNet.fromBgq1(
+  readFileSync(new URL('../../docs/backgammon/src/model.bgq1', import.meta.url)));
 const agent = new Agent(net, 0);
 
 // **ケースごとに cube_plies が違う。** 既定が min(searchPlies, 2) になったので、

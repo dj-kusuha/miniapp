@@ -22,15 +22,15 @@ import { Game, ROLLING } from '../../docs/backgammon/src/game.js';
 import { NeuralNet, flipPerspective } from '../../docs/backgammon/src/nn.js';
 import { generateMoves } from '../../docs/backgammon/src/rules.js';
 
-const EXPECTED_MODEL_SHA256 = '9543ecb1deaff716de1355726d3109f1529fe34e0ab68d94284654fd7871dd83';
-const EXPECTED_PRUNE_BYTES = 317_382;
-const EXPECTED_PRUNE_SHA256 = '2c75561140f7532f452c2c83a8e557467d366e1591df1328f087432436dc3dff';
+const EXPECTED_MODEL_SHA256 = 'ec7982052e640ecf200582b7ec2bc521387912d64bdf447cf6f024924dec9465';
+const EXPECTED_PRUNE_BYTES = 317_305;
+const EXPECTED_PRUNE_SHA256 = '9f8ba3f42bbdeb0be75a761b5157ad8d7b707093ceb5a4214214471532ff9379';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../..');
 const srcDir = resolve(repoRoot, 'docs/backgammon/src');
 
-const rawModel = readFileSync(resolve(srcDir, 'model.json'));
+const rawModel = readFileSync(resolve(srcDir, 'model.bgq1'));
 const rawPrune = readFileSync(resolve(srcDir, 'prune_net.json'));
 const rawBearoff = readFileSync(resolve(srcDir, 'bearoff-6x15.bin'));
 const fixture = JSON.parse(readFileSync(resolve(here, 'prune-parity.json'), 'utf8'));
@@ -38,13 +38,13 @@ const fixture = JSON.parse(readFileSync(resolve(here, 'prune-parity.json'), 'utf
 // 1. 実ファイル SHA-256 と構成の検証
 const actualModelSha = createHash('sha256').update(rawModel).digest('hex');
 const actualPruneSha = createHash('sha256').update(rawPrune).digest('hex');
-assert.equal(actualModelSha, EXPECTED_MODEL_SHA256, 'model.json SHA-256 不一致');
+assert.equal(actualModelSha, EXPECTED_MODEL_SHA256, 'model.bgq1 SHA-256 不一致');
 assert.equal(rawPrune.byteLength, EXPECTED_PRUNE_BYTES, 'prune_net.json バイト数不一致');
 assert.equal(actualPruneSha, EXPECTED_PRUNE_SHA256, 'prune_net.json SHA-256 不一致');
 assert.equal(DEFAULT_LEAF_PRUNE_CANDIDATES, 7);
 assert.equal(DEFAULT_LEAF_PRUNE_TOLERANCE, 0.2);
 
-const net = new NeuralNet(JSON.parse(rawModel.toString('utf8')));
+const net = NeuralNet.fromBgq1(rawModel);
 const pruneData = JSON.parse(rawPrune.toString('utf8'));
 const pruneNet = new NeuralNet(pruneData);
 const bearoff = new BearoffDatabase(
@@ -54,10 +54,10 @@ assert.deepEqual(pruneNet.hiddenDims, [64, 32]);
 
 setBearoffDatabase(bearoff);
 
-// 2. pruneNet === net の厳密不変条件（White / Black 両手番）
+// 2. pruneNet === net の厳密不変条件（White / Black 両手番、standalone MLP として pruneNet を使用）
 {
-  const plain = new Agent(net, 2, undefined, { bearoff, pruneNet: null, jacoby: true });
-  const samePruned = new Agent(net, 2, undefined, { bearoff, pruneNet: net, jacoby: true });
+  const plain = new Agent(pruneNet, 2, undefined, { bearoff, pruneNet: null, jacoby: true });
+  const samePruned = new Agent(pruneNet, 2, undefined, { bearoff, pruneNet, jacoby: true });
   const sample = fixture.positions.slice(0, 2).concat(fixture.positions.slice(12, 14));
   for (const row of sample) {
     const board = Board.fromJson({ points: row.points, bar: row.bar, off: row.borne_off });
@@ -205,15 +205,15 @@ setBearoffDatabase(bearoff);
     const slowPrune = deferred();
     const asked = deferred();
     fetchImpl = async (url) => {
-      if (url.endsWith('/modelA.json') || url.endsWith('/modelB.json')) return new Response(rawModel, { status: 200 });
+      if (url.endsWith('/modelA.bgq1') || url.endsWith('/modelB.bgq1')) return new Response(rawModel, { status: 200 });
       if (url.endsWith('/slow-prune.json')) { asked.resolve(); return slowPrune.promise; }
       return new Response('not found', { status: 404 });
     };
     const pA = workerScope.onmessage({
-      data: { id: 'ov-A', kind: 'load', url: 'https://test.invalid/modelA.json', pruneNetUrl: 'https://test.invalid/slow-prune.json' },
+      data: { id: 'ov-A', kind: 'load', url: 'https://test.invalid/modelA.bgq1', pruneNetUrl: 'https://test.invalid/slow-prune.json' },
     });
     await asked.promise;
-    await workerScope.onmessage({ data: { id: 'ov-B', kind: 'load', url: 'https://test.invalid/modelB.json' } });
+    await workerScope.onmessage({ data: { id: 'ov-B', kind: 'load', url: 'https://test.invalid/modelB.bgq1' } });
     assert.equal(byId('ov-B')?.ok, true);
     assert.equal(byId('ov-B')?.pruneNetLoaded, false);
     assert.equal(byId('ov-B')?.pruneNetStatus, 'disabled');
@@ -227,12 +227,12 @@ setBearoffDatabase(bearoff);
     // 5b. HTTP 200 非互換 JSON -> load 時点で弾いて null フォールバック、後続 select も成功
     warnings.length = 0;
     fetchImpl = async (url) => {
-      if (url.endsWith('/modelA.json')) return new Response(rawModel, { status: 200 });
+      if (url.endsWith('/modelA.bgq1')) return new Response(rawModel, { status: 200 });
       if (url.endsWith('/bad-prune.json')) return new Response(badPruneJson, { status: 200 });
       return new Response('not found', { status: 404 });
     };
     await workerScope.onmessage({
-      data: { id: 'bad-200', kind: 'load', url: 'https://test.invalid/modelA.json', pruneNetUrl: 'https://test.invalid/bad-prune.json' },
+      data: { id: 'bad-200', kind: 'load', url: 'https://test.invalid/modelA.bgq1', pruneNetUrl: 'https://test.invalid/bad-prune.json' },
     });
     assert.equal(byId('bad-200')?.ok, true);
     assert.equal(byId('bad-200')?.pruneNetLoaded, false);
@@ -252,12 +252,12 @@ setBearoffDatabase(bearoff);
 
     // 5c. 正常ロードで pruneNet が有効になり、pruneNetLoaded / pruneNetStatus も正しく返る
     fetchImpl = async (url) => {
-      if (url.endsWith('/modelA.json')) return new Response(rawModel, { status: 200 });
+      if (url.endsWith('/modelA.bgq1')) return new Response(rawModel, { status: 200 });
       if (url.endsWith('/prune.json')) return new Response(rawPrune, { status: 200 });
       return new Response('not found', { status: 404 });
     };
     await workerScope.onmessage({
-      data: { id: 'ok-prune', kind: 'load', url: 'https://test.invalid/modelA.json', pruneNetUrl: 'https://test.invalid/prune.json' },
+      data: { id: 'ok-prune', kind: 'load', url: 'https://test.invalid/modelA.bgq1', pruneNetUrl: 'https://test.invalid/prune.json' },
     });
     assert.equal(byId('ok-prune')?.ok, true);
     assert.equal(byId('ok-prune')?.pruneNetLoaded, true);
@@ -317,13 +317,13 @@ setBearoffDatabase(bearoff);
           throw new Error(`unexpected moneyBearoffUrl: ${url}`);
         };
         fetchImpl = async (url) => {
-          if (url.endsWith('/modelA.json')) return new Response(rawModel, { status: 200 });
+          if (url.endsWith('/modelA.bgq1')) return new Response(rawModel, { status: 200 });
           return new Response('not found', { status: 404 });
         };
 
         // 1) load A（URL A）を確定し、cube 要求で遅延ロード A を開始
         await workerScope.onmessage({
-          data: { id: `m-loadA-${outcome}`, kind: 'load', url: 'https://test.invalid/modelA.json', moneyBearoffUrl: urlA, backend: 'js' },
+          data: { id: `m-loadA-${outcome}`, kind: 'load', url: 'https://test.invalid/modelA.bgq1', moneyBearoffUrl: urlA, backend: 'js' },
         });
         assert.equal(byId(`m-loadA-${outcome}`)?.ok, true);
         const cubeA = workerScope.onmessage({ data: { id: `m-cubeA-${outcome}`, ...bg2nCubePayload } });
@@ -331,7 +331,7 @@ setBearoffDatabase(bearoff);
 
         // 2) A のロード完了前に load B（URL B）を確定し、cube B で DB B をロード完了させる
         await workerScope.onmessage({
-          data: { id: `m-loadB-${outcome}`, kind: 'load', url: 'https://test.invalid/modelA.json', moneyBearoffUrl: urlB, backend: 'js' },
+          data: { id: `m-loadB-${outcome}`, kind: 'load', url: 'https://test.invalid/modelA.bgq1', moneyBearoffUrl: urlB, backend: 'js' },
         });
         assert.equal(byId(`m-loadB-${outcome}`)?.ok, true);
         await workerScope.onmessage({ data: { id: `m-cubeB1-${outcome}`, ...bg2nCubePayload } });

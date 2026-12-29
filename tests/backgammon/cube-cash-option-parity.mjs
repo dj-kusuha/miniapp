@@ -10,10 +10,10 @@ import { NeuralNet } from '../../docs/backgammon/src/nn.js';
 const fixture = JSON.parse(await readFile(
   new URL('./cube-cash-option-parity.json', import.meta.url), 'utf8'));
 const modelBytes = await readFile(
-  new URL('../../docs/backgammon/src/model.json', import.meta.url));
+  new URL('../../docs/backgammon/src/model.bgq1', import.meta.url));
 assert.equal(createHash('sha256').update(modelBytes).digest('hex'),
   fixture.reference.model_sha256);
-const net = new NeuralNet(JSON.parse(modelBytes.toString('utf8')));
+const net = NeuralNet.fromBgq1(modelBytes);
 const source = fixture.board;
 const board = new Board([...source.points],
   { WHITE: source.bar[0], BLACK: source.bar[1] },

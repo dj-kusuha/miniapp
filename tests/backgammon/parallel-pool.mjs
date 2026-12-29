@@ -25,9 +25,9 @@ import { ThinkerPool, resolveWorkerSearchOptions } from '../../docs/backgammon/s
 import { generateMoves, boardKey } from '../../docs/backgammon/src/rules.js';
 import { loadBearoffForTests } from './bearoff-setup.mjs';
 
-const model = JSON.parse(readFileSync(
-  new URL('../../docs/backgammon/src/model.json', import.meta.url), 'utf8'));
-const net = new NeuralNet(model);
+const modelBytes = readFileSync(
+  new URL('../../docs/backgammon/src/model.bgq1', import.meta.url));
+const net = NeuralNet.fromBgq1(modelBytes);
 const pruneModel = JSON.parse(readFileSync(
   new URL('../../docs/backgammon/src/prune_net.json', import.meta.url), 'utf8'));
 const pruneNet = new NeuralNet(pruneModel);
@@ -262,7 +262,7 @@ const pool = new ThinkerPool({
   maxWorkers: 4,
   createWorker: createInMemoryWorker,
 });
-assert.equal(await pool.start({ url: 'memory://model.json' }), true);
+assert.equal(await pool.start({ url: 'memory://model.bgq1' }), true);
 assert.equal(spawnedCount, 1, 'initial start spawns only 1 worker');
 
 const startBoard = new Board();
@@ -476,7 +476,7 @@ pool.terminate();
       return createInMemoryWorker();
     },
   });
-  assert.equal(await degradedPool.start({ url: 'memory://model.json' }), true);
+  assert.equal(await degradedPool.start({ url: 'memory://model.bgq1' }), true);
   assert.equal(attempts, 1);
 
   const degradedChoice = await degradedPool.chooseMove({
@@ -546,7 +546,7 @@ pool.terminate();
       return broken;
     },
   });
-  assert.equal(await loadFailPool.start({ url: 'memory://model.json' }), true);
+  assert.equal(await loadFailPool.start({ url: 'memory://model.bgq1' }), true);
   const loadFailChoice = await loadFailPool.chooseMove({
     boardDto: boardDto(startBoard),
     player: WHITE,
@@ -564,7 +564,7 @@ pool.terminate();
     maxWorkers: 4,
     createWorker: () => { throw new Error('workers blocked'); },
   });
-  assert.equal(await deadPool.start({ url: 'memory://model.json' }), false);
+  assert.equal(await deadPool.start({ url: 'memory://model.bgq1' }), false);
   assert.equal(deadPool.available, false);
   await assert.rejects(
     () => deadPool.chooseMove({
@@ -704,7 +704,7 @@ pool.terminate();
       maxWorkers,
       createWorker: () => createInMemoryWorker(),
     });
-    assert.equal(await prunedPool.start({ url: 'memory://model.json', pruneNetUrl: 'memory://prune_net.json' }), true);
+    assert.equal(await prunedPool.start({ url: 'memory://model.bgq1', pruneNetUrl: 'memory://prune_net.json' }), true);
     assert.deepEqual(prunedPool.pruneNetStatus, {
       state: 'loaded',
       loadedWorkers: 1,
@@ -836,7 +836,7 @@ pool.terminate();
       maxWorkers: 4,
       createWorker: () => createInMemoryWorker({ pruneNetLoader: () => invertedPruneNet }),
     });
-    assert.equal(await advPool.start({ url: 'memory://model.json', pruneNetUrl: 'memory://inverted' }), true);
+    assert.equal(await advPool.start({ url: 'memory://model.bgq1', pruneNetUrl: 'memory://inverted' }), true);
     const refAdv = agentFor(net, 'expert', { pruneNet: invertedPruneNet });
     for (const [sideLabel, board, player] of [['white', whiteCrossing, WHITE], ['black', blackCrossing, BLACK]]) {
       const moves = generateMoves(board, player, 1, 2).slice(0, 2);
@@ -875,7 +875,7 @@ pool.terminate();
       maxWorkers: 4,
       createWorker: () => createInMemoryWorker({ pruneNetLoader: () => invertedPruneNet }),
     });
-    assert.equal(await healthyPool.start({ url: 'memory://model.json', pruneNetUrl: 'memory://prune' }), true);
+    assert.equal(await healthyPool.start({ url: 'memory://model.bgq1', pruneNetUrl: 'memory://prune' }), true);
     const refPruned = agentFor(net, 'expert', { pruneNet: invertedPruneNet });
     const healthyChoice = await healthyPool.chooseMove({
       boardDto: boardDto(startBoard), player: WHITE, die1: 3, die2: 1,
@@ -911,7 +911,7 @@ pool.terminate();
           });
         },
       });
-      assert.equal(await partialPool.start({ url: 'memory://model.json', pruneNetUrl: 'memory://prune' }), true);
+      assert.equal(await partialPool.start({ url: 'memory://model.bgq1', pruneNetUrl: 'memory://prune' }), true);
 
       const partialChoice = await partialPool.chooseMove({
         boardDto: boardDto(startBoard), player: WHITE, die1: 3, die2: 1,
@@ -959,7 +959,7 @@ pool.terminate();
           });
         },
       });
-      assert.equal(await primaryFailPool.start({ url: 'memory://model.json', pruneNetUrl: 'memory://prune' }), true);
+      assert.equal(await primaryFailPool.start({ url: 'memory://model.bgq1', pruneNetUrl: 'memory://prune' }), true);
       const refUnpruned = agentFor(net, 'expert', { pruneNet: null });
       const rankRes = await primaryFailPool.rankMoves({
         boardDto: boardDto(startBoard), player: WHITE, die1: 3, die2: 1,

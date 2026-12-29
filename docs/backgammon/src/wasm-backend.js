@@ -13,7 +13,8 @@
 
 import { Board, WHITE, BLACK, opponent } from './board.js';
 import { MET_LENGTH, PRE_CRAWFORD, POST_CRAWFORD } from './met-table.js';
-import { CubeHead } from './nn.js';
+import { ARCHITECTURE_LAYER_STACKS, ARCHITECTURE_MLP, CubeHead } from './nn.js';
+import { PHASE_PROGRESS8_NUM_HEADS, ROUTING_PHASE_PROGRESS8_DISCRETE } from './phase.js';
 import { assertLegacyAllowed, isWasmPreview, requireWasmForPreview } from './preview-policy.js';
 
 export const WASM_ABI_VERSION = 1;
@@ -326,6 +327,10 @@ class WasmRuntime {
       released = this.freeHandleByKind('mlp', mlp) || released;
       if (resource.cubeHeadMoney) this.releaseResource(resource.cubeHeadMoney);
       if (resource.cubeHeadMatch) this.releaseResource(resource.cubeHeadMatch);
+      const origMoney = resource._embeddedCubeHeadMoneyRef?.deref();
+      if (origMoney && origMoney !== resource.cubeHeadMoney) this.releaseResource(origMoney);
+      const origMatch = resource._embeddedCubeHeadMatchRef?.deref();
+      if (origMatch && origMatch !== resource.cubeHeadMatch) this.releaseResource(origMatch);
     }
     const ch = this.cubeHeadHandles.get(resource);
     if (ch) {
@@ -396,6 +401,14 @@ class WasmRuntime {
       throw new Error(`WASM 非対応の NeuralNet です: ${compat.reason}`);
     }
 
+    if (net.isQuantized === true) {
+      return this.ensureBgq1Handle(net);
+    }
+
+    if ((net.architecture ?? ARCHITECTURE_MLP) === ARCHITECTURE_LAYER_STACKS) {
+      return this.ensureLayerStacksHandle(net);
+    }
+
     const dims = [net.inputDim, ...net.hiddenDims, net.outputDim];
     const numLayers = dims.length - 1;
     const dimsArr = new Uint32Array(numLayers * 2);
@@ -432,7 +445,7 @@ class WasmRuntime {
       bOff += outDim;
     }
 
-    const actCode = net.activation === 'silu' ? 1 : 0;
+    const actCode = encodeActivationCode(net.activation);
     const trCode = net.outputTransform === 'hierarchical_cumulative_v1' ? 1 : 0;
     const perspCode = (net.perspective ?? 'white') === 'mover' ? 1 : 0;
 
@@ -460,6 +473,137 @@ class WasmRuntime {
     }
   }
 
+  ensureLayerStacksHandle(net) {
+    if (typeof this.exports.bg_wasm_layer_stacks_create !== 'function') {
+      throw new Error('読み込まれた WASM モジュールは LayerStacks (bg_wasm_layer_stacks_create) に未対応です');
+    }
+
+    const dims = [net.inputDim, ...net.hiddenDims, net.outputDim];
+    const trunkLayers = net.trunkLayers;
+    const headLayers = dims.length - 1 - trunkLayers;
+    const numHeads = net.numHeads;
+    const dimsArr = Uint32Array.from(dims);
+
+    let trunkTotalW = 0;
+    let trunkTotalB = 0;
+    for (let l = 0; l < trunkLayers; l += 1) {
+      trunkTotalW += dims[l] * dims[l + 1];
+      trunkTotalB += dims[l + 1];
+    }
+
+    let headOneW = 0;
+    let headOneB = 0;
+    for (let l = 0; l < headLayers; l += 1) {
+      headOneW += dims[trunkLayers + l] * dims[trunkLayers + l + 1];
+      headOneB += dims[trunkLayers + l + 1];
+    }
+
+    const trunkWeights = new Float32Array(trunkTotalW);
+    const trunkBiases = new Float32Array(trunkTotalB);
+    trunkWeights.set(net.flatFirst, 0);
+    trunkBiases.set(net.biasFirst, 0);
+    let twOff = dims[0] * dims[1];
+    let tbOff = dims[1];
+    for (let l = 1; l < trunkLayers; l += 1) {
+      const { flat, bias, inDim, outDim } = net.trunkDenseLayers[l - 1];
+      for (let i = 0; i < inDim; i += 1) {
+        const dstRow = twOff + i * outDim;
+        for (let j = 0; j < outDim; j += 1) {
+          trunkWeights[dstRow + j] = flat[j * inDim + i];
+        }
+      }
+      trunkBiases.set(bias, tbOff);
+      twOff += inDim * outDim;
+      tbOff += outDim;
+    }
+
+    const headWeights = new Float32Array(headOneW * numHeads);
+    const headBiases = new Float32Array(headOneB * numHeads);
+    let hwOff = 0;
+    let hbOff = 0;
+    for (let h = 0; h < numHeads; h += 1) {
+      const head = net.headLayers[h];
+      for (let l = 0; l < headLayers; l += 1) {
+        const { flat, bias, inDim, outDim } = head[l];
+        for (let i = 0; i < inDim; i += 1) {
+          const dstRow = hwOff + i * outDim;
+          for (let j = 0; j < outDim; j += 1) {
+            headWeights[dstRow + j] = flat[j * inDim + i];
+          }
+        }
+        headBiases.set(bias, hbOff);
+        hwOff += inDim * outDim;
+        hbOff += outDim;
+      }
+    }
+
+    const routingCode = 0; // phase_progress8_discrete
+    const actCode = encodeActivationCode(net.activation);
+    const trCode = net.outputTransform === 'hierarchical_cumulative_v1' ? 1 : 0;
+    const perspCode = (net.perspective ?? 'white') === 'mover' ? 1 : 0;
+
+    const dimsPtr = this.alloc(dimsArr.byteLength, 4);
+    const twPtr = this.alloc(trunkWeights.byteLength, 4);
+    const tbPtr = this.alloc(trunkBiases.byteLength, 4);
+    const hwPtr = this.alloc(headWeights.byteLength, 4);
+    const hbPtr = this.alloc(headBiases.byteLength, 4);
+    try {
+      new Uint32Array(this.memory.buffer, dimsPtr, dimsArr.length).set(dimsArr);
+      new Float32Array(this.memory.buffer, twPtr, trunkWeights.length).set(trunkWeights);
+      new Float32Array(this.memory.buffer, tbPtr, trunkBiases.length).set(trunkBiases);
+      new Float32Array(this.memory.buffer, hwPtr, headWeights.length).set(headWeights);
+      new Float32Array(this.memory.buffer, hbPtr, headBiases.length).set(headBiases);
+      const handle = this.exports.bg_wasm_layer_stacks_create(
+        trunkLayers,
+        headLayers,
+        numHeads,
+        dimsPtr,
+        twPtr,
+        tbPtr,
+        hwPtr,
+        hbPtr,
+        routingCode,
+        actCode,
+        trCode,
+        perspCode,
+      ) >>> 0;
+      if (handle === 0) {
+        throw new Error(`WASM LayerStacks 登録に失敗しました: ${this.readLastError()}`);
+      }
+      this.mlpHandles.set(net, handle);
+      this.trackedHandles.mlp.add(handle);
+      this.finalizer?.register(net, { kind: 'mlp', handle, rt: this }, net);
+      return handle;
+    } finally {
+      this.dealloc(dimsPtr, dimsArr.byteLength, 4);
+      this.dealloc(twPtr, trunkWeights.byteLength, 4);
+      this.dealloc(tbPtr, trunkBiases.byteLength, 4);
+      this.dealloc(hwPtr, headWeights.byteLength, 4);
+      this.dealloc(hbPtr, headBiases.byteLength, 4);
+    }
+  }
+
+  ensureBgq1Handle(net) {
+    if (typeof this.exports.bg_wasm_mlp_create_bgq1 !== 'function') {
+      throw new Error('読み込まれた WASM モジュールは BGQ1 (bg_wasm_mlp_create_bgq1) に未対応です');
+    }
+    const bytes = net.bgq1Bytes;
+    const ptr = this.alloc(bytes.byteLength, 8);
+    try {
+      new Uint8Array(this.memory.buffer, ptr, bytes.byteLength).set(bytes);
+      const handle = this.exports.bg_wasm_mlp_create_bgq1(ptr, bytes.byteLength) >>> 0;
+      if (handle === 0) {
+        throw new Error(`WASM BGQ1 登録に失敗しました: ${this.readLastError()}`);
+      }
+      this.mlpHandles.set(net, handle);
+      this.trackedHandles.mlp.add(handle);
+      this.finalizer?.register(net, { kind: 'mlp', handle, rt: this }, net);
+      return handle;
+    } finally {
+      this.dealloc(ptr, bytes.byteLength, 8);
+    }
+  }
+
   ensureCubeHeadHandle(head, { net = null, label = 'cubeHead', minContextDim = 4 } = {}) {
     if (!head) return 0;
     const cached = this.cubeHeadHandles.get(head);
@@ -467,6 +611,25 @@ class WasmRuntime {
     const compat = checkCubeHeadCompatibility(head, net, label, { minContextDim });
     if (!compat.ok) {
       throw new Error(`WASM 非対応の CubeHead オブジェクトです: ${compat.reason}`);
+    }
+    // BGQ1 本体へ埋め込まれたオリジナルの CubeHead のみ Rust 側パーサから直接抽出する（重み再送ゼロ）。
+    // ロード後に net.cubeHeadMoney / net.cubeHeadMatch が差し替えられた場合は通常アップロード経路へ進む。
+    if (net?.isQuantized === true) {
+      const origMoney = net._embeddedCubeHeadMoneyRef?.deref() ?? null;
+      const origMatch = net._embeddedCubeHeadMatchRef?.deref() ?? null;
+      const extractFn = head === origMoney
+        ? this.exports.bg_wasm_mlp_extract_cube_head_money
+        : (head === origMatch ? this.exports.bg_wasm_mlp_extract_cube_head_match : null);
+      if (typeof extractFn === 'function') {
+        const mlpHandle = this.ensureMlpHandle(net, { allowMoverPerspective: false });
+        const extracted = extractFn(mlpHandle) >>> 0;
+        if (extracted !== 0) {
+          this.cubeHeadHandles.set(head, extracted);
+          this.trackedHandles.cubeHead.add(extracted);
+          this.finalizer?.register(head, { kind: 'cubeHead', handle: extracted, rt: this }, head);
+          return extracted;
+        }
+      }
     }
     const inDim = head.hiddenDim + head.contextDim;
     const mlpDim = head.mlpDim;
@@ -935,16 +1098,80 @@ export function checkNetCompatibility(net, { allowMoverPerspective = false } = {
   if (!net || typeof net !== 'object') {
     return { ok: false, reason: 'net is null or not an object' };
   }
+  const arch = net.architecture ?? ARCHITECTURE_MLP;
+  if (net.isQuantized === true) {
+    if (!(net.bgq1Bytes instanceof Uint8Array) || net.bgq1Bytes.byteLength < 24) {
+      return { ok: false, reason: 'quantized net does not expose valid bgq1Bytes' };
+    }
+    if (!Array.isArray(net.hiddenDims) || net.hiddenDims.length < 1) {
+      return { ok: false, reason: 'quantized net layer metadata is missing or inconsistent' };
+    }
+    if (arch === ARCHITECTURE_LAYER_STACKS) {
+      if (net.headRouting !== ROUTING_PHASE_PROGRESS8_DISCRETE) {
+        return { ok: false, reason: `unsupported LayerStacks headRouting: ${net.headRouting}` };
+      }
+      if (!Number.isInteger(net.trunkLayers) || net.trunkLayers < 1 || net.trunkLayers > net.hiddenDims.length) {
+        return { ok: false, reason: `invalid LayerStacks trunkLayers: ${net.trunkLayers}` };
+      }
+    } else if (arch !== ARCHITECTURE_MLP) {
+      return { ok: false, reason: `unsupported architecture: ${arch}` };
+    }
+    if (net.inputDim !== 198 || net.outputDim !== 5) {
+      return { ok: false, reason: `unsupported dimensions (${net.inputDim} -> ${net.outputDim})` };
+    }
+    if ((net.features ?? 'none') !== 'none') {
+      return { ok: false, reason: `unsupported features mode: ${net.features}` };
+    }
+    const perspective = net.perspective ?? 'white';
+    const allowedPerspectives = allowMoverPerspective ? ['white', 'mover'] : ['white'];
+    if (!allowedPerspectives.includes(perspective)) {
+      return {
+        ok: false,
+        reason: `unsupported perspective for ${allowMoverPerspective ? 'pruneNet' : 'main net'}: ${perspective}`,
+      };
+    }
+    if (!['crelu', 'screlu'].includes(net.activation)) {
+      return { ok: false, reason: `unsupported quantized activation: ${net.activation}` };
+    }
+    if (
+      !['independent_sigmoid', 'hierarchical_cumulative_v1'].includes(
+        net.outputTransform ?? 'independent_sigmoid',
+      )
+    ) {
+      return { ok: false, reason: `unsupported outputTransform: ${net.outputTransform}` };
+    }
+    return { ok: true, reason: null };
+  }
+
   if (!(net.flatFirst instanceof Float32Array) || !(net.biasFirst instanceof Float32Array)) {
     return { ok: false, reason: 'net does not expose Float32Array weights (mock or custom net)' };
   }
-  if (
-    !Array.isArray(net.hiddenDims)
-    || net.hiddenDims.length < 1
-    || !Array.isArray(net.layers)
-    || net.layers.length !== net.hiddenDims.length
-  ) {
+  if (!Array.isArray(net.hiddenDims) || net.hiddenDims.length < 1) {
     return { ok: false, reason: 'net layer metadata is missing or inconsistent' };
+  }
+  if (arch === ARCHITECTURE_LAYER_STACKS) {
+    if (net.headRouting !== ROUTING_PHASE_PROGRESS8_DISCRETE) {
+      return { ok: false, reason: `unsupported LayerStacks headRouting: ${net.headRouting}` };
+    }
+    if (!Number.isInteger(net.trunkLayers) || net.trunkLayers < 1 || net.trunkLayers > net.hiddenDims.length) {
+      return { ok: false, reason: `invalid LayerStacks trunkLayers: ${net.trunkLayers}` };
+    }
+    const expectedHeadLayers = net.hiddenDims.length + 1 - net.trunkLayers;
+    if (
+      !Array.isArray(net.trunkDenseLayers)
+      || net.trunkDenseLayers.length !== net.trunkLayers - 1
+      || !Array.isArray(net.headLayers)
+      || net.headLayers.length !== PHASE_PROGRESS8_NUM_HEADS
+      || net.headLayers.some((h) => !Array.isArray(h) || h.length !== expectedHeadLayers)
+    ) {
+      return { ok: false, reason: 'LayerStacks layer metadata is missing or inconsistent' };
+    }
+  } else if (arch === ARCHITECTURE_MLP) {
+    if (!Array.isArray(net.layers) || net.layers.length !== net.hiddenDims.length) {
+      return { ok: false, reason: 'net layer metadata is missing or inconsistent' };
+    }
+  } else {
+    return { ok: false, reason: `unsupported architecture: ${arch}` };
   }
   if (net.inputDim !== 198 || net.outputDim !== 5) {
     return { ok: false, reason: `unsupported dimensions (${net.inputDim} -> ${net.outputDim})` };
@@ -961,8 +1188,8 @@ export function checkNetCompatibility(net, { allowMoverPerspective = false } = {
     };
   }
   const activation = net.activation ?? 'sigmoid';
-  if (!['sigmoid', 'silu'].includes(activation)) {
-    return { ok: false, reason: `unsupported activation: ${activation} (supported: sigmoid, silu)` };
+  if (!['sigmoid', 'silu', 'crelu', 'screlu'].includes(activation)) {
+    return { ok: false, reason: `unsupported activation: ${activation} (supported: sigmoid, silu, crelu, screlu)` };
   }
   if (
     !['independent_sigmoid', 'hierarchical_cumulative_v1'].includes(
@@ -972,6 +1199,13 @@ export function checkNetCompatibility(net, { allowMoverPerspective = false } = {
     return { ok: false, reason: `unsupported outputTransform: ${net.outputTransform}` };
   }
   return { ok: true, reason: null };
+}
+
+function encodeActivationCode(activation) {
+  if (activation === 'silu') return 1;
+  if (activation === 'crelu') return 3;
+  if (activation === 'screlu') return 4;
+  return 0;
 }
 
 /**
@@ -1074,7 +1308,14 @@ export function resolveEngineBackend({
     reason = 'board object does not expose standard 24-point array';
   } else if (net !== undefined) {
     const netCheck = checkNetCompatibility(net, { allowMoverPerspective: false });
-    if (!netCheck.ok) reason = netCheck.reason;
+    if (!netCheck.ok) {
+      reason = netCheck.reason;
+    } else if (
+      (net.architecture ?? ARCHITECTURE_MLP) === ARCHITECTURE_LAYER_STACKS
+      && typeof runtime.exports.bg_wasm_layer_stacks_create !== 'function'
+    ) {
+      reason = 'loaded WASM module does not support layer_stacks (bg_wasm_layer_stacks_create missing)';
+    }
   }
   if (!reason && cubeHeadMoney) {
     const headCheck = checkCubeHeadCompatibility(cubeHeadMoney, net, 'cubeHeadMoney', { minContextDim: 4 });
@@ -1242,6 +1483,43 @@ export function wasmEvalBoardsVectors(net, bearoff, boards, turn) {
   } finally {
     rt.dealloc(boardsPtr, n * PACKED_BOARD_BYTES, 4);
     rt.dealloc(outPtr, n * 5 * 4, 4);
+  }
+}
+
+/** 盤面から `phase_progress8_discrete` バケット ID (`0..7`) を WASM で計算する。 */
+export function wasmPhaseProgress8BucketBoard(board) {
+  const rt = requireRuntime();
+  if (typeof rt.exports.bg_wasm_phase_progress8_bucket_board !== 'function') {
+    throw new Error('読み込まれた WASM モジュールは bg_wasm_phase_progress8_bucket_board に未対応です');
+  }
+  rt.writeBoardTo(rt.scratchBoardPtr, board);
+  const rc = rt.exports.bg_wasm_phase_progress8_bucket_board(rt.scratchBoardPtr);
+  if (rc < 0) {
+    throw new Error(`WASM phase_progress8_bucket_board 失敗: ${rt.readLastError()}`);
+  }
+  return rc;
+}
+
+/** 198 次元以上の特徴量から `phase_progress8_discrete` バケット ID (`0..7`) を WASM で計算する。 */
+export function wasmPhaseProgress8BucketFeatures(feat) {
+  if (!feat || feat.length < 198) {
+    throw new Error(`198 次元以上の入力が必要です: len=${feat?.length ?? 0}`);
+  }
+  const rt = requireRuntime();
+  if (typeof rt.exports.bg_wasm_phase_progress8_bucket_features !== 'function') {
+    throw new Error('読み込まれた WASM モジュールは bg_wasm_phase_progress8_bucket_features に未対応です');
+  }
+  const arr = feat instanceof Float32Array ? feat : Float32Array.from(feat);
+  const ptr = rt.alloc(arr.byteLength, 4);
+  try {
+    new Float32Array(rt.memory.buffer, ptr, arr.length).set(arr);
+    const rc = rt.exports.bg_wasm_phase_progress8_bucket_features(ptr, arr.length);
+    if (rc < 0) {
+      throw new Error(`WASM phase_progress8_bucket_features 失敗: ${rt.readLastError()}`);
+    }
+    return rc;
+  } finally {
+    rt.dealloc(ptr, arr.byteLength, 4);
   }
 }
 
@@ -1432,7 +1710,7 @@ export function wasmSearchVectorRolls(agent, board, toMove, depth, level, rollIn
   rt.writeBoardTo(rt.scratchBoardPtr, board);
   const tm = encodePlayer(toMove);
   const mask = encodeRollMask(rollIndices);
-  return rt.withFilters(agent.filters, (cPtr, tPtr, fLen) => {
+  const invoke = (cPtr, tPtr, fLen) => {
     const rc = rt.exports.bg_wasm_search_vector_rolls(
       rt.scratchEvalU32Ptr,
       rt.scratchEvalF64Ptr,
@@ -1452,7 +1730,119 @@ export function wasmSearchVectorRolls(agent, board, toMove, depth, level, rollIn
     }
     const v = new Float64Array(rt.memory.buffer, rt.scratchOutF64Ptr, 5);
     return [v[0], v[1], v[2], v[3], v[4]];
-  });
+  };
+  return depth <= 1
+    ? invoke(0, 0, 0)
+    : rt.withFilters(agent.filters, invoke);
+}
+
+function encodeStrictRollMask(rollIndices) {
+  if (rollIndices === null || rollIndices === undefined) return ALL_ROLLS_MASK;
+  if (!Array.isArray(rollIndices)) {
+    throw new Error('rollIndices must be an array or null');
+  }
+  if (rollIndices.length === 0) {
+    throw new Error('rollIndices must not be empty');
+  }
+  let mask = 0;
+  for (let i = 0; i < rollIndices.length; i += 1) {
+    const idx = rollIndices[i];
+    if (!Number.isInteger(idx) || idx < 0 || idx >= 21) {
+      throw new Error(`rollIndices out of range: ${idx}`);
+    }
+    const bit = 1 << idx;
+    if ((mask & bit) !== 0) {
+      throw new Error(`duplicate roll index in rollIndices: ${idx}`);
+    }
+    mask |= bit;
+  }
+  return mask >>> 0;
+}
+
+/** 複数 `(board, rollIndices)` タスクの表示用確率 5-vector を 1 回の WASM 呼び出しで一括評価する。 */
+export function wasmSearchVectorRollsBatch(agent, tasks, toMove, depth, level, useCache = true) {
+  const n = tasks.length;
+  if (n === 0) return [];
+  const rt = requireRuntime();
+  const masks = new Uint32Array(n);
+  let hasCustomMasks = false;
+  for (let i = 0; i < n; i += 1) {
+    const ri = tasks[i]?.rollIndices ?? null;
+    const mask = encodeStrictRollMask(ri);
+    masks[i] = mask;
+    if (mask !== ALL_ROLLS_MASK) {
+      hasCustomMasks = true;
+    }
+  }
+
+  const batchFn = rt.exports.bg_wasm_search_vector_rolls_batch;
+  if (typeof batchFn !== 'function') {
+    const out = new Array(n);
+    for (let i = 0; i < n; i += 1) {
+      const task = tasks[i];
+      const board = task.board ?? task;
+      const rollIndices = masks[i] === ALL_ROLLS_MASK ? null : (task.rollIndices ?? null);
+      out[i] = wasmSearchVectorRolls(agent, board, toMove, depth, level, rollIndices, false);
+    }
+    return out;
+  }
+
+  rt.writeEvalConfig(
+    agent.net,
+    agent.pruneNet,
+    agent.bearoff,
+    agent.leafPruneCandidates,
+    agent.leafPruneTolerance,
+  );
+  const tm = encodePlayer(toMove);
+
+  const boardsPtr = rt.alloc(n * PACKED_BOARD_BYTES, 4);
+  const masksPtr = hasCustomMasks ? rt.alloc(n * 4, 4) : 0;
+  const outPtr = rt.alloc(n * 5 * 8, 8);
+  try {
+    for (let i = 0; i < n; i += 1) {
+      const task = tasks[i];
+      const board = task.board ?? task;
+      rt.writeBoardTo(boardsPtr + i * PACKED_BOARD_BYTES, board);
+    }
+    if (hasCustomMasks) {
+      new Uint32Array(rt.memory.buffer, masksPtr, n).set(masks);
+    }
+    const invoke = (cPtr, tPtr, fLen) => {
+      const rc = batchFn(
+        rt.scratchEvalU32Ptr,
+        rt.scratchEvalF64Ptr,
+        boardsPtr,
+        masksPtr,
+        n,
+        tm,
+        depth >>> 0,
+        level >>> 0,
+        cPtr,
+        tPtr,
+        fLen,
+        useCache ? 1 : 0,
+        outPtr,
+      );
+      if (rc !== 0) {
+        throw new Error(`WASM search_vector_rolls_batch 失敗: ${rt.readLastError()}`);
+      }
+      const flat = new Float64Array(rt.memory.buffer, outPtr, n * 5);
+      const out = new Array(n);
+      for (let i = 0; i < n; i += 1) {
+        const base = i * 5;
+        out[i] = [flat[base], flat[base + 1], flat[base + 2], flat[base + 3], flat[base + 4]];
+      }
+      return out;
+    };
+    return depth <= 1
+      ? invoke(0, 0, 0)
+      : rt.withFilters(agent.filters, invoke);
+  } finally {
+    rt.dealloc(boardsPtr, n * PACKED_BOARD_BYTES, 4);
+    if (masksPtr) rt.dealloc(masksPtr, n * 4, 4);
+    rt.dealloc(outPtr, n * 5 * 8, 8);
+  }
 }
 
 function writeMoneyConfig(rt, agent, {
@@ -1819,6 +2209,9 @@ export function wasmScoreCheckerCandidates(agent, {
   } else {
     mode = cubeEnabled ? 1 : 0;
   }
+  const canCaptureProbVectors = captureProbVectors
+    && (mode === 0 || mode === 2)
+    && typeof rt.exports.bg_wasm_score_checker_candidates_analysis_with_prob_vectors === 'function';
 
   let cubeHeadHandle = 0;
   if (mode === 1 && agent.useCubeHead && agent.cubeHeadMoney) {
@@ -1855,7 +2248,7 @@ export function wasmScoreCheckerCandidates(agent, {
   cu[15] = match ? rt.metHandle : 0;
   cu[16] = cubeHeadHandle;
   cu[17] = suppliedEffs ? 1 : 0;
-  cu[18] = captureProbVectors && mode === 0 ? 1 : 0;
+  cu[18] = canCaptureProbVectors ? 1 : 0;
 
   const cf = new Float64Array(rt.memory.buffer, rt.scratchCfgF64Ptr, 9);
   cf[0] = agent.cubeEfficiency;
@@ -1873,7 +2266,7 @@ export function wasmScoreCheckerCandidates(agent, {
   const outStagePtr = rt.alloc(n, 1);
   const outEffPtr = rt.alloc(n * 2 * 8, 8);
   const supEffPtr = suppliedEffs ? rt.alloc(n * 2 * 8, 8) : 0;
-  const outProbPtr = (captureProbVectors && mode === 0) ? rt.alloc(n * 5 * 8, 8) : 0;
+  const outProbPtr = canCaptureProbVectors ? rt.alloc(n * 5 * 8, 8) : 0;
 
   try {
     for (let i = 0; i < n; i += 1) {
@@ -1956,6 +2349,205 @@ export function wasmScoreCheckerCandidates(agent, {
     rt.dealloc(outEffPtr, n * 2 * 8, 8);
     if (supEffPtr) rt.dealloc(supEffPtr, n * 2 * 8, 8);
     if (outProbPtr) rt.dealloc(outProbPtr, n * 5 * 8, 8);
+  }
+}
+
+/**
+ * 対局後解析専用 staged-analysis-3ply を 1 回の WASM 呼び出しで実行する。
+ * 上位 `minCandidates` 手（既定 6）と実着手 `requiredIndex` を必ず Stage 3 (3-ply, depth=2) で評価する。
+ */
+export function wasmScoreCheckerCandidatesAnalysis(agent, {
+  boards,
+  player,
+  match,
+  cubeEnabled,
+  canOffer,
+  cubeValue,
+  ownerOfNext,
+  jacoby,
+  unboundedMoney,
+  depth = 2,
+  stagedFirstMargin = 0.160,
+  stagedSecondMargin = 0.080,
+  minCandidates = 6,
+  stage2MinCandidates = 12,
+  stage2MaxCandidates = 12,
+  stage3MaxCandidates = 8,
+  requiredIndex = null,
+  suppliedEffs = null,
+  captureProbVectors = false,
+}) {
+  const n = boards.length;
+  if (n === 0) {
+    return { values: [], stages: [], effs: [], stagedStats: null };
+  }
+  const rt = requireRuntime();
+  const analysisWithProbVectors = rt.exports.bg_wasm_score_checker_candidates_analysis_with_prob_vectors;
+  const legacyAnalysis = rt.exports.bg_wasm_score_checker_candidates_analysis;
+  if (typeof analysisWithProbVectors !== 'function' && typeof legacyAnalysis !== 'function') {
+    throw new Error('読み込まれた WASM は bg_wasm_score_checker_candidates_analysis に対応していません');
+  }
+  rt.writeEvalConfig(
+    agent.net,
+    agent.pruneNet,
+    agent.bearoff,
+    agent.leafPruneCandidates,
+    agent.leafPruneTolerance,
+  );
+
+  let mode;
+  if (match) {
+    mode = cubeEnabled ? 3 : 2;
+  } else {
+    mode = cubeEnabled ? 1 : 0;
+  }
+  const canCaptureProbVectors = captureProbVectors && mode === 2
+    && typeof analysisWithProbVectors === 'function';
+
+  let cubeHeadHandle = 0;
+  if (mode === 1 && agent.useCubeHead && agent.cubeHeadMoney) {
+    cubeHeadHandle = rt.ensureCubeHeadHandle(agent.cubeHeadMoney, {
+      net: agent.net, label: 'cubeHeadMoney', minContextDim: 4,
+    });
+  } else if (mode === 3 && agent.useCubeHead && agent.cubeHeadMatch) {
+    cubeHeadHandle = rt.ensureCubeHeadHandle(agent.cubeHeadMatch, {
+      net: agent.net, label: 'cubeHeadMatch', minContextDim: 6,
+    });
+  }
+
+  const floorNd = agent.cubeEfficiencyFloor ?? 0;
+  const floorDt = (agent.cubeEfficiencyFloorDt ?? 0) > 0 ? agent.cubeEfficiencyFloorDt : floorNd;
+
+  const cu = new Uint32Array(rt.memory.buffer, rt.scratchCfgU32Ptr, 25);
+  cu[0] = mode;
+  cu[1] = encodePlayer(player);
+  cu[2] = depth >>> 0;
+  cu[3] = 0; // analysis 専用関数では plan を analysis_u32 から構築
+  cu[4] = cubeValue >>> 0;
+  cu[5] = encodeOwner(ownerOfNext);
+  cu[6] = canOffer ? 1 : 0;
+  cu[7] = jacoby ? 1 : 0;
+  cu[8] = unboundedMoney ? 1 : 0;
+  cu[9] = agent.cubeCashOption ? 1 : 0;
+  cu[10] = match ? ((match.away[WHITE] | 0) >>> 0) : 0;
+  cu[11] = match ? ((match.away[BLACK] | 0) >>> 0) : 0;
+  cu[12] = match?.crawfordPlayed ? 1 : 0;
+  cu[13] = agent.cubeSearchDepth >>> 0;
+  cu[14] = agent.cubeFilterLevel === null || agent.cubeFilterLevel === undefined
+    ? FILTER_LEVEL_NONE
+    : (agent.cubeFilterLevel >>> 0);
+  cu[15] = match ? rt.metHandle : 0;
+  cu[16] = cubeHeadHandle;
+  cu[17] = suppliedEffs ? 1 : 0;
+  cu[18] = canCaptureProbVectors ? 1 : 0;
+  // scratchCfgU32Ptr は 32 要素確保済み。offset 20..25 を analysis_u32 として使用。
+  const analysisU32Ptr = rt.scratchCfgU32Ptr + 20 * 4;
+  cu[20] = minCandidates >>> 0;
+  cu[21] = stage2MaxCandidates >>> 0;
+  cu[22] = stage3MaxCandidates >>> 0;
+  cu[23] = requiredIndex === null || requiredIndex === undefined
+    ? FILTER_LEVEL_NONE
+    : (requiredIndex >>> 0);
+  cu[24] = stage2MinCandidates >>> 0;
+
+  const cf = new Float64Array(rt.memory.buffer, rt.scratchCfgF64Ptr, 9);
+  cf[0] = agent.cubeEfficiency;
+  cf[1] = agent.cubeEfficiencyDt;
+  cf[2] = agent.cubeEfficiencyDtRace;
+  cf[3] = agent.matchCubeEfficiency;
+  cf[4] = agent.cubeCashAlpha;
+  cf[5] = floorNd;
+  cf[6] = floorDt;
+  cf[7] = stagedFirstMargin;
+  cf[8] = stagedSecondMargin;
+
+  const candPtr = rt.alloc(n * PACKED_BOARD_BYTES, 4);
+  const outValPtr = rt.alloc(n * 8, 8);
+  const outStagePtr = rt.alloc(n, 1);
+  const outEffPtr = rt.alloc(n * 2 * 8, 8);
+  const outProbPtr = canCaptureProbVectors
+    ? rt.alloc(n * 5 * 8, 8)
+    : 0;
+  const supEffPtr = suppliedEffs ? rt.alloc(n * 2 * 8, 8) : 0;
+
+  try {
+    for (let i = 0; i < n; i += 1) {
+      rt.writeBoardTo(candPtr + i * PACKED_BOARD_BYTES, boards[i]);
+    }
+    if (suppliedEffs) {
+      const supView = new Float64Array(rt.memory.buffer, supEffPtr, n * 2);
+      for (let i = 0; i < n; i += 1) {
+        const eff = suppliedEffs[i];
+        supView[i * 2] = eff && eff.xNd !== null && eff.xNd !== undefined ? eff.xNd : Number.NaN;
+        supView[i * 2 + 1] = eff && eff.xDt !== null && eff.xDt !== undefined ? eff.xDt : Number.NaN;
+      }
+    }
+
+    return rt.withFilters(agent.filters, (fCPtr, fTPtr, fLen) => (
+      rt.withFilters(agent.cubeFilters, (cfCPtr, cfTPtr, cfLen) => {
+        const analysisArgs = [
+          rt.scratchEvalU32Ptr,
+          rt.scratchEvalF64Ptr,
+          candPtr,
+          n,
+          rt.scratchCfgU32Ptr,
+          rt.scratchCfgF64Ptr,
+          analysisU32Ptr,
+          supEffPtr,
+          fCPtr,
+          fTPtr,
+          fLen,
+          cfCPtr,
+          cfTPtr,
+          cfLen,
+          outValPtr,
+          outStagePtr,
+          outEffPtr,
+        ];
+        if (canCaptureProbVectors) analysisArgs.push(outProbPtr);
+        analysisArgs.push(rt.scratchOutU32Ptr);
+        const analysisExport = canCaptureProbVectors ? analysisWithProbVectors : legacyAnalysis;
+        const rc = analysisExport(...analysisArgs);
+        if (rc !== 0) {
+          throw new Error(`WASM score_checker_candidates_analysis 失敗: ${rt.readLastError()}`);
+        }
+        const values = Array.from(new Float64Array(rt.memory.buffer, outValPtr, n));
+        const stages = Array.from(new Uint8Array(rt.memory.buffer, outStagePtr, n));
+        const effFlat = new Float64Array(rt.memory.buffer, outEffPtr, n * 2);
+        const effs = new Array(n);
+        for (let i = 0; i < n; i += 1) {
+          const xNd = effFlat[i * 2];
+          const xDt = effFlat[i * 2 + 1];
+          effs[i] = {
+            xNd: Number.isNaN(xNd) ? null : xNd,
+            xDt: Number.isNaN(xDt) ? null : xDt,
+          };
+        }
+        const sView = new Uint32Array(rt.memory.buffer, rt.scratchOutU32Ptr, 6);
+        const stagedStats = n > minCandidates && mode !== 0
+          ? {
+              onePlyCandidates: sView[0],
+              twoPlyCandidates: sView[1],
+              threePlyCandidates: sView[2],
+              maxAdditionalDepth: sView[3],
+              userMoveForcedInStage2: sView[4] !== 0,
+              userMoveForcedInStage3: sView[5] !== 0,
+            }
+          : null;
+        const probVectors = outProbPtr
+          ? Array.from({ length: n }, (_, i) => Array.from(
+            new Float64Array(rt.memory.buffer, outProbPtr + i * 5 * 8, 5)))
+          : null;
+        return { values, stages, effs, probVectors, stagedStats };
+      })
+    ));
+  } finally {
+    rt.dealloc(candPtr, n * PACKED_BOARD_BYTES, 4);
+    rt.dealloc(outValPtr, n * 8, 8);
+    rt.dealloc(outStagePtr, n, 1);
+    rt.dealloc(outEffPtr, n * 2 * 8, 8);
+    if (outProbPtr) rt.dealloc(outProbPtr, n * 5 * 8, 8);
+    if (supEffPtr) rt.dealloc(supEffPtr, n * 2 * 8, 8);
   }
 }
 

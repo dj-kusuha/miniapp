@@ -54,7 +54,7 @@ try {
       const [{ agentFor, levelById }, { NeuralNet }] = await Promise.all([
         import(asset('src/agent.js')), import(asset('src/nn.js')),
       ]);
-      const agent = agentFor(await NeuralNet.load(asset('src/model.json')), 'beginner');
+      const agent = agentFor(await NeuralNet.load(asset('src/model.bgq1')), 'beginner');
       return { blot: agent.blotPenalty, configuredBlot: levelById('beginner').blotPenalty, noise: agent.noise };
     });
     assert(beginnerPolicy.blot > 0);

@@ -178,7 +178,7 @@ function startMainFallback() {
 async function initializeExplicitWasmBackend() {
   if (WASM_PREVIEW) {
     await initWasmEngine({ variant: 'auto', backend: 'wasm' });
-    state.threaded = await startThinker('./src/model.json');
+    state.threaded = await startThinker('./src/model.bgq1');
     if (!state.threaded || !thinker.backendStatus.allWasm) {
       thinker.terminate();
       state.threaded = false;
@@ -186,7 +186,7 @@ async function initializeExplicitWasmBackend() {
     }
     return;
   }
-  state.threaded = await startThinker('./src/model.json');
+  state.threaded = await startThinker('./src/model.bgq1');
   if (state.threaded) {
     if (!thinker.backendStatus.allWasm) {
       thinker.terminate();
@@ -309,6 +309,8 @@ async function chooseMove(board, player, roll, moves, level) {
  */
 function describeModel(net) {
   const parts = [[net.inputDim, ...net.hiddenDims, net.outputDim].join('-')];
+  if (net.isLayerStacks) parts.push(`LayerStacks ${net.numHeads}H`);
+  if (net.isQuantized) parts.push(`${net.activation} ${net.quantDtype} BGQ1`);
   // **オフラインの教師あり学習はエピソードを進めない**ので 0 になる。
   // 「0 エピソード学習」と出ても何の情報にもならないため、そのときは出さない。
   if (net.totalEpisodes > 0) parts.push(`${net.totalEpisodes.toLocaleString()} エピソード`);
@@ -393,7 +395,7 @@ function updateBackendDiagnostics(initError = null) {
   return diag;
 }
 
-NeuralNet.load('./src/model.json')
+NeuralNet.load('./src/model.bgq1')
   .then(async (net) => {
     state.net = net;
     try {
@@ -435,7 +437,7 @@ NeuralNet.load('./src/model.json')
     if (EXPLICIT_BACKEND === 'wasm') {
       await initializeExplicitWasmBackend();
     } else {
-      state.threaded = await startThinker('./src/model.json');
+      state.threaded = await startThinker('./src/model.bgq1');
       if (EXPLICIT_BACKEND === 'js') {
         setEngineBackend('js');
       } else {

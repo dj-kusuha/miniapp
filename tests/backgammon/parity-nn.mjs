@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { Board, WHITE, BLACK, encodeBoard, NeuralNet, equity } from '../../docs/backgammon/src/nn-test-shim.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('./parity.json', import.meta.url)));
-const net = new NeuralNet(JSON.parse(readFileSync(new URL('../../docs/backgammon/src/model.json', import.meta.url))));
+const net = NeuralNet.fromBgq1(readFileSync(new URL('../../docs/backgammon/src/model.bgq1', import.meta.url)));
 const player = (s) => (s === 'WHITE' ? WHITE : BLACK);
 const batchInputs = fixture.net.map((entry) => {
   const board = Board.fromJson(fixture.boards[entry.board]);

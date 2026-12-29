@@ -37,8 +37,7 @@ const percentile = (values, fraction) => {
   return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * fraction) - 1)];
 };
 try {
-  const model = await (await fetch('/src/model.json')).json();
-  const net = new NeuralNet(model);
+  const net = await NeuralNet.load('/src/model.bgq1');
   const board = new Board();
   const player = WHITE;
   const moves = generateMoves(board, player, 3, 1);
@@ -149,7 +148,7 @@ try {
     worker.postMessage({ id, ...payload });
   });
   const workerStarted = performance.now();
-  await askWorker({ kind: 'load', url: new URL('/src/model.json', location.href).href });
+  await askWorker({ kind: 'load', url: new URL('/src/model.bgq1', location.href).href });
   const boardDto = {
     points: board.points,
     bar: [board.bar[WHITE], board.bar[BLACK]],

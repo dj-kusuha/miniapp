@@ -129,13 +129,13 @@ export const DEFAULT_CUBE_OWNERSHIP = 0.130;
  * なっている。モデルの較正が改善したら測り直すこと。
  * （backgammon_engine の docs/adr/0017-cube-measurement.md）
  */
-export const DEFAULT_CUBE_EFFICIENCY = 0.80;
-// 2026-10-06: cycle700 に合わせ、固定値フォールバックを 0.80 に再較正。
-// モデル内に保存した cube_head_money.baseline_x（cycle700 は 0.76）とは別設定。
+export const DEFAULT_CUBE_EFFICIENCY = 0.74;
+// 2026-12-29: Issue #685 / ADR-0201（LayerStacks a3_pp8_disc + SCReLU + Int8 BGQ1）の
+// 本番採用に伴い、Money CubeHead を撤廃して対称固定 x = 0.74 へ再較正。
 
-/** マネーのテイク側（double-take 枝）で使う cube efficiency（ADR-0062）。接触あり 0.60 / レース 0.52。 */
-export const DEFAULT_CUBE_EFFICIENCY_DT = 0.60;
-export const DEFAULT_CUBE_EFFICIENCY_DT_RACE = 0.52;
+/** マネーのテイク側（double-take 枝）で使う cube efficiency（ADR-0201）。接触あり・レースとも対称 0.74。 */
+export const DEFAULT_CUBE_EFFICIENCY_DT = 0.74;
+export const DEFAULT_CUBE_EFFICIENCY_DT_RACE = 0.74;
 
 /**
  * **マッチのキューブ判断で使う cube efficiency。**
@@ -453,6 +453,7 @@ export function validatePruneNet(pruneNet) {
     pruneNet.inputDim !== 198
     || pruneNet.outputDim !== 5
     || (pruneNet.features ?? 'none') !== 'none'
+    || (pruneNet.architecture ?? 'mlp') !== 'mlp'
   ) {
     throw new Error('pruneNet は 198入力・5出力・features="none" の単独 MLP 専用です');
   }

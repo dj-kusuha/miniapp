@@ -7,7 +7,7 @@ import { loadBearoffForTests } from './bearoff-setup.mjs';
 loadBearoffForTests();
 
 const fixture = JSON.parse(readFileSync(new URL('./parity.json', import.meta.url)));
-const net = new NeuralNet(JSON.parse(readFileSync(new URL('../../docs/backgammon/src/model.json', import.meta.url))));
+const net = NeuralNet.fromBgq1(readFileSync(new URL('../../docs/backgammon/src/model.bgq1', import.meta.url)));
 const player = (s) => (s === 'WHITE' ? WHITE : BLACK);
 
 // 決着済み afterstate はネットの近似値ではなく確定 equity を返す。

@@ -1,16 +1,47 @@
 {
   "reference": {
-    "engine_commit": "7a59b25aba785113ab0118ff66de8140c7d0c544",
-    "model_sha256": "9543ecb1deaff716de1355726d3109f1529fe34e0ab68d94284654fd7871dd83",
+    "engine_commit": "506a7d526e37bb12630983a296951fa6dc3a7c5f",
+    "model_sha256": "ec7982052e640ecf200582b7ec2bc521387912d64bdf447cf6f024924dec9465",
     "cash_alpha": 1.0,
     "cube_search_depth": 2,
     "cube_leaf_plies": 0,
-    "absolute_tolerance": 0.00001
+    "absolute_tolerance": 1e-05
   },
   "board": {
-    "points": [0, 4, 0, 3, 4, 2, -2, -1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, -2, -2, -2, -2, -2, -2],
-    "bar": [0, 0],
-    "off": [0, 0]
+    "points": [
+      0,
+      4,
+      0,
+      3,
+      4,
+      2,
+      -2,
+      -1,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      -2,
+      -2,
+      -2,
+      -2,
+      -2,
+      -2
+    ],
+    "bar": [
+      0,
+      0
+    ],
+    "off": [
+      0,
+      0
+    ]
   },
   "cases": [
     {
@@ -19,8 +50,8 @@
       "cube_value": 1,
       "allow_double": true,
       "action_context": "post_no_double",
-      "without_policy": 0.020418027,
-      "with_policy": 0.011953691
+      "without_policy": 0.033858515,
+      "with_policy": 0.025096049
     },
     {
       "id": "owned cube double-take is allowed",
@@ -28,8 +59,8 @@
       "cube_value": 2,
       "allow_double": true,
       "action_context": "post_no_double",
-      "without_policy": 0.371152119,
-      "with_policy": 0.371152119
+      "without_policy": 0.35979488,
+      "with_policy": 0.35979488
     },
     {
       "id": "centered cube at 32 has cash right",
@@ -37,8 +68,8 @@
       "cube_value": 32,
       "allow_double": true,
       "action_context": "post_no_double",
-      "without_policy": 0.251158947,
-      "with_policy": 0.193308458
+      "without_policy": 0.258897154,
+      "with_policy": 0.192742938
     },
     {
       "id": "cube 64 is dead",
@@ -46,8 +77,8 @@
       "cube_value": 64,
       "allow_double": true,
       "action_context": "post_no_double",
-      "without_policy": 0.182345095,
-      "with_policy": 0.182345095
+      "without_policy": 0.181788481,
+      "with_policy": 0.181788481
     },
     {
       "id": "future doubles disabled",
@@ -55,8 +86,8 @@
       "cube_value": 1,
       "allow_double": false,
       "action_context": "post_no_double",
-      "without_policy": 0.297082902,
-      "with_policy": 0.297082902
+      "without_policy": 0.295055672,
+      "with_policy": 0.295055672
     },
     {
       "id": "post-double-take path drops cash policy",
@@ -64,8 +95,8 @@
       "cube_value": 2,
       "allow_double": true,
       "action_context": "post_double_take",
-      "without_policy": 0.218908993,
-      "with_policy": 0.218908993
+      "without_policy": 0.22473284,
+      "with_policy": 0.22473284
     }
   ]
 }
