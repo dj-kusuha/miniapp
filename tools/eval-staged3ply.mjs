@@ -21,7 +21,7 @@ import { scoreCheckerMoves, selectCheckerMove } from '../docs/backgammon/src/che
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 async function loadRuntime() {
-  const modelPath = resolve(repoRoot, 'docs/backgammon/src/model.json');
+  const modelPath = resolve(repoRoot, 'docs/backgammon/src/model.bgq1');
   const bearoffPath = resolve(repoRoot, 'docs/backgammon/src/bearoff-6x15.bin');
   const moneyBg2nPath = resolve(repoRoot, 'docs/backgammon/src/money-bg2n-6x6-v4.bin');
 
@@ -29,8 +29,7 @@ async function loadRuntime() {
   const bearoffBytes = readFileSync(bearoffPath);
   const moneyBg2nBytes = readFileSync(moneyBg2nPath);
 
-  const model = JSON.parse(modelBytes.toString('utf8'));
-  const net = new NeuralNet(model);
+  const net = NeuralNet.fromBgq1(modelBytes);
   const bearoffDb = new BearoffDatabase(
     bearoffBytes.buffer.slice(bearoffBytes.byteOffset, bearoffBytes.byteOffset + bearoffBytes.byteLength));
   const moneyBearoffDb = await MoneyBearoffDatabase.fromArrayBuffer(

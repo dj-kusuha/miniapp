@@ -24,7 +24,7 @@ engine 側にも Web フロントエンド（`play_web.py`）はあるが、**Py
 ## Goals
 
 - URL を開くだけで、インストールもサーバも無しに 1 局遊べる
-- AI は engine の同梱モデル（`models/td_gammon.json`）と**同じ手を選ぶ**
+- AI は engine の同梱モデル（`models/td_gammon.bgq1`）と**同じ手を選ぶ**
 - ルール（合法手生成・ベアオフ・バー・ギャモン / バックギャモン判定）が
   engine と一致する
 
@@ -241,7 +241,7 @@ cubeful の深さ上限と代表局面の速度計測は `repo-docs/exec-plans/c
 
 ### 2 段葉プルーニング（Pruning Net・engine 0.2.6）
 
-`src/prune_net.json`（`198-64-32-5`, `317,382` bytes、本体 `cycle700` から蒸留）を Worker プールおよびメインスレッドフォールバックで読み込み、2-ply / 3-ply / Cube 探索の最深段（`depth == 1` のユニーク葉 `> 16`）を 2 段階スクリーニング（既定 `7 / 0.200`）して高速化する（上位 shortlist は本体モデル `src/model.json` のまま厳密に維持）。`prune_net.json` の読込・互換検証に失敗した場合は警告を出して通常の本体ネット評価へ安全にフォールバックする。
+`src/prune_net.json`（`198-64-32-5`, `317,305` bytes、本体 `ls_screlu_int8_swa5` から蒸留）を Worker プールおよびメインスレッドフォールバックで読み込み、2-ply / 3-ply / Cube 探索の最深段（`depth == 1` のユニーク葉 `> 16`）を 2 段階スクリーニング（既定 `7 / 0.200`）して高速化する（上位 shortlist は本体モデル `src/model.bgq1` のまま厳密に維持）。`prune_net.json` の読込・互換検証に失敗した場合は警告を出して通常の本体ネット評価へ安全にフォールバックする。
 
 ### ベアオフの厳密解（2026-08-28）
 
@@ -565,7 +565,7 @@ engine 側でモデルは更新され続ける（2026-08-18 に 319,100 → 540,
 エピソードへ差し替え、固定ベンチマークで 25.2 → 17.5 mEMG）。
 
 初版は **english-typing と同じ手動同期**とする。engine 側で
-`models/td_gammon.json` を更新したら、このリポジトリへコピーしてコミットする。
+`models/td_gammon.bgq1` を更新したら、このリポジトリへ `docs/backgammon/src/model.bgq1` としてコピーしてコミットする。
 自動化は Open Questions に置く。
 
 ## Acceptance Criteria

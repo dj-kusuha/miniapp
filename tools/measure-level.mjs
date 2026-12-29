@@ -56,8 +56,8 @@ function settingsFor(text) {
 }
 
 const level = settingsFor(spec);
-const modelPath = new URL('../docs/backgammon/src/model.json', import.meta.url);
-const net = new NeuralNet(JSON.parse(readFileSync(modelPath)));
+const modelPath = new URL('../docs/backgammon/src/model.bgq1', import.meta.url);
+const net = NeuralNet.fromBgq1(readFileSync(modelPath));
 const agent = new Agent(net, level.plies, filtersFor(level.plies), {
   noise: level.noise, maxLoss: level.maxLoss,
 });

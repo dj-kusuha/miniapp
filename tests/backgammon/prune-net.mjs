@@ -132,6 +132,14 @@ setBearoffDatabase(bearoff);
     () => validatePruneNet({ inputDim: 198, outputDim: 5, features: 'none', perspective: 'black', predict: () => [0.5, 0, 0, 0, 0] }),
     /perspective/,
   );
+  assert.throws(
+    () => validatePruneNet(net),
+    /単独 MLP/,
+  );
+  assert.throws(
+    () => validatePruneNet({ inputDim: 198, outputDim: 5, features: 'none', architecture: 'layer_stacks', perspective: 'white', predict: () => [0.5, 0, 0, 0, 0] }),
+    /単独 MLP/,
+  );
   function flipMoverFeaturesToWhite(feat) {
     const out = new Float64Array(198);
     for (let i = 0; i < 24; i += 1) {

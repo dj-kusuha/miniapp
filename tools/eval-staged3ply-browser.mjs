@@ -153,7 +153,7 @@ function createWorkerClient(mode) {
     async init() {
       await ask({
         kind: 'load',
-        url: new URL('/src/model.json', location.href).href,
+        url: new URL('/src/model.bgq1', location.href).href,
         bearoffUrl: new URL('/src/bearoff-6x15.bin', location.href).href,
         moneyBearoffUrl: new URL('/src/money-bg2n-6x6-v4.bin', location.href).href,
         checkerSearchMode: mode,
@@ -165,8 +165,7 @@ function createWorkerClient(mode) {
 
 try {
   window.__benchProgress = 'loading assets';
-  const model = await (await fetch('/src/model.json')).json();
-  const net = new NeuralNet(model);
+  const net = await NeuralNet.load('/src/model.bgq1');
   setBearoffDatabase(await BearoffDatabase.load('/src/bearoff-6x15.bin'));
   setMoneyBearoffDatabase(await MoneyBearoffDatabase.load('/src/money-bg2n-6x6-v4.bin'));
 

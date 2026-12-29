@@ -46,7 +46,7 @@ const { Board } = await import(src('board.js'));
 const { Game } = await import(src('game.js'));
 
 const BENCH = '/home/kusuha/repos/backgammon_engine/benchmarks/cube_hard_double.json';
-const MODEL = new URL('../docs/backgammon/src/model.json', import.meta.url);
+const MODEL = new URL('../docs/backgammon/src/model.bgq1', import.meta.url);
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -84,7 +84,7 @@ for (let i = 0; i < all.length && sample.length < WANT; i += step) {
   sample.push({ src: i, position: all[i] });
 }
 
-const net = new NeuralNet(JSON.parse(readFileSync(MODEL)));
+const net = NeuralNet.fromBgq1(readFileSync(MODEL));
 
 function build({ src, position: c }) {
   const board = new Board([...c.points], { WHITE: c.bar[0], BLACK: c.bar[1] },

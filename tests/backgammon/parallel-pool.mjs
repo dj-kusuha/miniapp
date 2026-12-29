@@ -976,4 +976,4 @@ pool.terminate();
   }
 }
 
-console.log('OK: parallel-pool (0.2.5/0.2.6 sync, sequential NN, 4-worker checker/hint/cube parity, prune ON & partial failure handling)');
+console.log('OK: parallel-pool (0.3.0 sync, sequential NN, 4-worker checker/hint/cube parity, prune ON & partial failure handling)');
