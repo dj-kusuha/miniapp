@@ -9,7 +9,7 @@ miniapp と engine の checkout を sibling directory に置き、両方の comm
 ```sh
 git -C ../miniapp rev-parse HEAD
 git -C ../backgammon_engine rev-parse HEAD
-sha256sum docs/backgammon/src/model.json ../backgammon_engine/models/td_gammon.json
+sha256sum docs/backgammon/src/model.bgq1 ../backgammon_engine/models/td_gammon.bgq1
 diff -u docs/backgammon/src/agent.js ../backgammon_engine/javascript/package/src/agent.js
 ```
 
@@ -56,7 +56,7 @@ python tools/export_cube_parity.py > ../miniapp/tests/backgammon/cube-parity.jso
 python tools/export_cube_parity.py --refresh ../miniapp/tests/backgammon/cube-parity.json
 ```
 
-`cube-cash-option-parity.json` は engine Python の `TDAgent._cubeful_search`、固定 XG 3-2 盤面、`models/td_gammon.json`、depth 2、leaf 0、Cash Option alpha 1.0 から作った数値を持ちます。owner は `opponent/me/center`、cube は `1/2/32/64`、double 権と `post_double_take` を変えて比較します。
+`cube-cash-option-parity.json` は engine Python の `TDAgent._cubeful_search`、固定 XG 3-2 盤面、`models/td_gammon.bgq1`、depth 2、leaf 0、Cash Option alpha 1.0 から作った数値を持ちます。owner は `opponent/me/center`、cube は `1/2/32/64`、double 権と `post_double_take` を変えて比較します。
 
 `match-cube-parity.json` は同じ盤面・モデルで `TDAgent._mwc_search` の結果を保存します。away score、pre/post-Crawford、owner、cube、future double 権を含めます。
 

@@ -30,9 +30,9 @@ const selectedPlies = new Set(listOption('plies', ['0', '2', '3']).map(Number));
 const selectedScenarios = new Set(listOption('scenarios', [
   'money-cubeful-jacoby', 'match-mwc-cube-on-5pt-3-3', 'match-mwc-cube-off-5pt-3-3',
 ]));
-const model = JSON.parse(await readFile(
-  new URL('../../docs/backgammon/src/model.json', import.meta.url), 'utf8'));
-const net = new NeuralNet(model);
+const modelBytes = await readFile(
+  new URL('../../docs/backgammon/src/model.bgq1', import.meta.url));
+const net = NeuralNet.fromBgq1(modelBytes);
 const board = new Board();
 const player = WHITE;
 const dice = { die1: 3, die2: 1 };

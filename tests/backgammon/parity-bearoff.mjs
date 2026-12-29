@@ -50,8 +50,8 @@ for (const [index, entry] of entries.entries()) {
 
 // **配線も確かめる。** DB を読めていても Agent が使っていなければ意味がない
 // （「移植したつもりで動いていない」がいちばん怖い）。
-const net = new NeuralNet(JSON.parse(
-  readFileSync(new URL('../../docs/backgammon/src/model.json', import.meta.url))));
+const net = NeuralNet.fromBgq1(
+  readFileSync(new URL('../../docs/backgammon/src/model.bgq1', import.meta.url)));
 const sample = entries.find((e) => e.turn === 'WHITE');
 const sampleBoard = Board.fromJson(sample.board);
 

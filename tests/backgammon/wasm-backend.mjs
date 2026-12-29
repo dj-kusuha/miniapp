@@ -41,10 +41,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const BG_ROOT = resolve(HERE, '../../docs/backgammon');
 
 const EXPECTED_SHA = {
-  engineSourceSha: 'a1ec1daed55c2bee291bdcea6c136599491a4868',
-  enginePackageVersion: '0.2.8',
-  wasmScalarSha256: '2e0a4e5a249ee3d1d4d26ec4045d3dcf6d83f0285aa594521359e7e7edbabfb1',
-  wasmSimdSha256: '9b6a43b0bfa1e5ecd22c626277eccdd721ef4b7929251395ce4f895f485929b9',
+  engineSourceSha: '506a7d526e37bb12630983a296951fa6dc3a7c5f',
+  enginePackageVersion: '0.3.0',
+  wasmScalarSha256: '5690c028e181bc91ead567ea83b5922c3c00822a908132f5a161c073496fd4df',
+  wasmSimdSha256: 'b7cc410133cc33e15fbc8d407f587e57734ec1aef9e0ea6d884d5a2e1b7cb1b3',
 };
 
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
@@ -64,12 +64,12 @@ async function testPinnedAssets() {
 }
 
 async function testWasmVsJsParityBothSides() {
-  const modelJson = JSON.parse(await readFile(resolve(BG_ROOT, 'src/model.json'), 'utf8'));
+  const modelBytes = await readFile(resolve(BG_ROOT, 'src/model.bgq1'));
   const pruneJson = JSON.parse(await readFile(resolve(BG_ROOT, 'src/prune_net.json'), 'utf8'));
   const bearoffBuf = await readFile(resolve(BG_ROOT, 'src/bearoff-6x15.bin'));
   const moneyBuf = await readFile(resolve(BG_ROOT, 'src/money-bg2n-6x6-v4.bin'));
 
-  const net = new NeuralNet(modelJson);
+  const net = NeuralNet.fromBgq1(modelBytes);
   const pruneNet = new NeuralNet(pruneJson);
   const bearoff = new BearoffDatabase(
     bearoffBuf.buffer.slice(bearoffBuf.byteOffset, bearoffBuf.byteOffset + bearoffBuf.byteLength),
@@ -169,11 +169,11 @@ async function testWasmVsJsParityBothSides() {
 }
 
 async function testThinkerPoolDiagnosticsAndMixedBackends() {
-  const modelJson = JSON.parse(await readFile(resolve(BG_ROOT, 'src/model.json'), 'utf8'));
+  const modelBytes = await readFile(resolve(BG_ROOT, 'src/model.bgq1'));
   const pruneJson = JSON.parse(await readFile(resolve(BG_ROOT, 'src/prune_net.json'), 'utf8'));
   const bearoffBuf = await readFile(resolve(BG_ROOT, 'src/bearoff-6x15.bin'));
 
-  const net = new NeuralNet(modelJson);
+  const net = NeuralNet.fromBgq1(modelBytes);
   const pruneNet = new NeuralNet(pruneJson);
   const bearoff = new BearoffDatabase(
     bearoffBuf.buffer.slice(bearoffBuf.byteOffset, bearoffBuf.byteOffset + bearoffBuf.byteLength),

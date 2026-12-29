@@ -46,8 +46,7 @@ const threadMemory = async (type) =>
   (await fetch('/__thread-memory__?type=' + type)).json();
 
 try {
-  const model = await (await fetch('/src/model.json')).json();
-  const net = new NeuralNet(model);
+  const net = await NeuralNet.load('/src/model.bgq1');
   const cubePoints = Array(24).fill(0);
   cubePoints[0] = 2; cubePoints[2] = 3; cubePoints[21] = -3; cubePoints[23] = -2;
   const cubeBoard = new Board(cubePoints,
@@ -144,7 +143,7 @@ try {
   });
   window.__benchProgress = 'Money Worker loading model';
   await askMoney({
-    kind: 'load', url: new URL('/src/model.json', location.href).href,
+    kind: 'load', url: new URL('/src/model.bgq1', location.href).href,
     moneyBearoffUrl: new URL('/src/money-bg2n-6x6-v4.bin', location.href).href,
     checkerSearchMode: 'staged3ply',
   });
@@ -262,7 +261,7 @@ try {
       });
       window.__benchProgress = scenario.id + '/' + mode + ' Worker loading model';
       await ask({
-        kind: 'load', url: new URL('/src/model.json', location.href).href,
+        kind: 'load', url: new URL('/src/model.bgq1', location.href).href,
         moneyBearoffUrl: new URL('/src/money-bg2n-6x6-v4.bin', location.href).href,
         checkerSearchMode: mode,
       });

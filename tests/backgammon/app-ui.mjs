@@ -117,11 +117,13 @@ globalThis.window.matchMedia = () => ({
   removeEventListener: () => {},
 });
 globalThis.fetch = async (url) => {
-  const filePath = new URL('../../docs/backgammon/' + url.replace(/^\.\//, ''), import.meta.url).pathname;
-  const data = JSON.parse(readFileSync(filePath, 'utf8'));
+  const rel = String(url).replace(/^file:\/\/.*\/docs\/backgammon\//, '').replace(/^\.\//, '');
+  const filePath = new URL('../../docs/backgammon/' + rel, import.meta.url).pathname;
+  const buf = readFileSync(filePath);
   return {
     ok: true,
-    json: async () => data,
+    arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
+    json: async () => JSON.parse(buf.toString('utf8')),
   };
 };
 

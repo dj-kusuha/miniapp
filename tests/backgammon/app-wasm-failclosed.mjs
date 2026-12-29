@@ -19,7 +19,7 @@ process.on('unhandledRejection', (reason) => {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const html = readFileSync(new URL('../../docs/backgammon/index.html', import.meta.url), 'utf8');
-const modelText = readFileSync(new URL('../../docs/backgammon/src/model.json', import.meta.url), 'utf8');
+const modelBuf = readFileSync(new URL('../../docs/backgammon/src/model.bgq1', import.meta.url));
 const pruneText = readFileSync(new URL('../../docs/backgammon/src/prune_net.json', import.meta.url), 'utf8');
 const bearoffBuf = readFileSync(new URL('../../docs/backgammon/src/bearoff-6x15.bin', import.meta.url));
 const moneyBuf = readFileSync(new URL('../../docs/backgammon/src/money-bg2n-6x6-v4.bin', import.meta.url));
@@ -126,7 +126,12 @@ function createDomEnv(search, workerController) {
     const s = String(url);
     if (s.includes('metadata.json')) return { ok: true, json: async () => JSON.parse(metaText) };
     if (s.includes('prune_net.json')) return { ok: true, json: async () => JSON.parse(pruneText) };
-    if (s.includes('model.json')) return { ok: true, json: async () => JSON.parse(modelText) };
+    if (s.includes('model.bgq1')) {
+      return {
+        ok: true,
+        arrayBuffer: async () => modelBuf.buffer.slice(modelBuf.byteOffset, modelBuf.byteOffset + modelBuf.byteLength),
+      };
+    }
     if (s.includes('bearoff-6x15.bin')) {
       return {
         ok: true,

@@ -68,9 +68,9 @@ const { Game, ROLLING, MOVING, GAME_OVER } = await import(src('game.js'));
 const { Match } = await import(src('match.js'));
 const { checkerContextFor } = await import(src('checker.js'));
 
-await ask({ kind: 'load', url: `${base}src/model.json`, moneyBearoffUrl: `${base}src/money-bg2n-6x6-v4.bin` });
+await ask({ kind: 'load', url: `${base}src/model.bgq1`, moneyBearoffUrl: `${base}src/money-bg2n-6x6-v4.bin` });
 assert.equal(moneyDbRequests, 0, 'Money BG2N remains unloaded after worker initialization');
-const net = await NeuralNet.load(`${base}src/model.json`);
+const net = await NeuralNet.load(`${base}src/model.bgq1`);
 
 // checker context付きのselect/rankもWorkerとfallbackで同じ評価にする。
 const contextBoard = new Board();

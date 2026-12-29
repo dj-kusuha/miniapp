@@ -28,8 +28,8 @@ import { generateMoves } from '../../docs/backgammon/src/rules.js';
 import { Game, ROLLING } from '../../docs/backgammon/src/game.js';
 import { loadBearoffForTests } from './bearoff-setup.mjs';
 
-const net = new NeuralNet(JSON.parse(
-  readFileSync(new URL('../../docs/backgammon/src/model.json', import.meta.url))));
+const net = NeuralNet.fromBgq1(
+  readFileSync(new URL('../../docs/backgammon/src/model.bgq1', import.meta.url)));
 
 const failures = [];
 const fail = (m) => failures.push(m);

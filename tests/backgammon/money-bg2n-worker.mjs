@@ -42,7 +42,7 @@ try {
 
   await ask({
     kind: 'load',
-    url: `${base}src/model.json`,
+    url: `${base}src/model.bgq1`,
     moneyBearoffUrl: `${base}src/money-bg2n-6x6-v4.bin`,
   });
   assert.equal(moneyDbRequests, 0, 'worker startup does not load Money BG2N');

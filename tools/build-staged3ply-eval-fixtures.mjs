@@ -12,8 +12,8 @@ import { generateMoves, boardKey } from '../docs/backgammon/src/rules.js';
 import { scoreCheckerMoves } from '../docs/backgammon/src/checker.js';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const model = JSON.parse(readFileSync(resolve(repoRoot, 'docs/backgammon/src/model.json'), 'utf8'));
-const net = new NeuralNet(model);
+const modelBytes = readFileSync(resolve(repoRoot, 'docs/backgammon/src/model.bgq1'));
+const net = NeuralNet.fromBgq1(modelBytes);
 const parityData = JSON.parse(readFileSync(resolve(repoRoot, 'tests/backgammon/parity.json'), 'utf8'));
 const cubeParityData = JSON.parse(readFileSync(resolve(repoRoot, 'tests/backgammon/cube-parity.json'), 'utf8'));
 const matchCubeParityData = JSON.parse(readFileSync(resolve(repoRoot, 'tests/backgammon/match-cube-parity.json'), 'utf8'));

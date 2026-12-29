@@ -7,8 +7,8 @@ import { NeuralNet } from '../../docs/backgammon/src/nn.js';
 import { generateMoves } from '../../docs/backgammon/src/rules.js';
 import { scoreCheckerMoves } from '../../docs/backgammon/src/checker.js';
 
-const model = JSON.parse(readFileSync(new URL('../../docs/backgammon/src/model.json', import.meta.url)));
-const net = new NeuralNet(model);
+const modelBytes = readFileSync(new URL('../../docs/backgammon/src/model.bgq1', import.meta.url));
+const net = NeuralNet.fromBgq1(modelBytes);
 const board = new Board();
 const moves = generateMoves(board, WHITE, 3, 1);
 assert.ok(moves.length > 1);
