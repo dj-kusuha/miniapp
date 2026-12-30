@@ -1,12 +1,12 @@
 {
-  "enginePackageVersion": "0.3.0",
-  "engineSourceSha": "506a7d526e37bb12630983a296951fa6dc3a7c5f",
-  "trackingIssue": "dj-kusuha/backgammon_engine#685",
-  "modelVersion": "ls_screlu_int8_swa5",
+  "enginePackageVersion": "0.3.1",
+  "engineSourceSha": "15fa422f9af1ce14b7f2bb1cdf9324e9e1f93c70",
+  "trackingIssue": "dj-kusuha/backgammon_engine#694",
+  "modelVersion": "w5_screlu_int8_intra_swa3",
   "modelFormat": "bgq1",
   "modelAsset": "td_gammon.bgq1",
-  "modelBytes": 182094,
-  "modelSha256": "ec7982052e640ecf200582b7ec2bc521387912d64bdf447cf6f024924dec9465",
+  "modelBytes": 352462,
+  "modelSha256": "81f94ea09126fb35aa3ed1321ef82fdea80558c4728e615375d637e3bca6c437",
   "modelSavedAt": "",
   "modelNote": "",
   "modelBgq1": {
@@ -17,18 +17,18 @@
     "activation": "screlu",
     "dims": [
       198,
-      192,
-      128,
-      64,
+      512,
+      32,
+      32,
       5
     ],
     "hasCubeHeadMoney": false,
     "hasCubeHeadMatch": false
   },
   "pruneNetAsset": "prune_net.json",
-  "pruneNetId": "prune-64-32-d0-1m-ls-screlu-int8-swa5",
-  "pruneNetSha256": "9f8ba3f42bbdeb0be75a761b5157ad8d7b707093ceb5a4214214471532ff9379",
-  "pruneNetTargetModelSha256": "ec7982052e640ecf200582b7ec2bc521387912d64bdf447cf6f024924dec9465",
+  "pruneNetId": "prune-64-32-d0-1m-w5-screlu-int8-intra-swa3",
+  "pruneNetSha256": "a99b5fa2ae6577f2209850c8f55dfe5fe15d1a6fd130f45e2cc4d86148d62635",
+  "pruneNetTargetModelSha256": "81f94ea09126fb35aa3ed1321ef82fdea80558c4728e615375d637e3bca6c437",
   "bearoffAsset": "bearoff-6x15.bin",
   "bearoffSha256": "5f73a69955947d4a9f96b55a38a065a991c903afbf29ba13d093e0feb512f66f",
   "moneyBearoffAsset": "money-bg2n-6x6-v4.bin",
@@ -37,9 +37,9 @@
   "moneyBearoffSourceSha256": "b594caed010b59d7b91b0b3e99201e8da553c325423385bd6b01f4bba3acd658",
   "wasmAbiVersion": 1,
   "wasmScalarAsset": "bg_engine_scalar.wasm",
-  "wasmScalarBytes": 477530,
-  "wasmScalarSha256": "5690c028e181bc91ead567ea83b5922c3c00822a908132f5a161c073496fd4df",
+  "wasmScalarBytes": 481993,
+  "wasmScalarSha256": "eabcf4210bce4df09c9200f2799c373fc7847a5f7766df7f8cb105f8294eb274",
   "wasmSimdAsset": "bg_engine_simd.wasm",
-  "wasmSimdBytes": 504756,
-  "wasmSimdSha256": "b7cc410133cc33e15fbc8d407f587e57734ec1aef9e0ea6d884d5a2e1b7cb1b3"
+  "wasmSimdBytes": 520656,
+  "wasmSimdSha256": "6208a7d25b8951eea2619ecef77abad803a7f6835b1a86c7aa6bbfa230aa836c"
 }

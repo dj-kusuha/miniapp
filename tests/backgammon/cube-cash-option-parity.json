@@ -1,7 +1,7 @@
 {
   "reference": {
-    "engine_commit": "506a7d526e37bb12630983a296951fa6dc3a7c5f",
-    "model_sha256": "ec7982052e640ecf200582b7ec2bc521387912d64bdf447cf6f024924dec9465",
+    "engine_commit": "15fa422f9af1ce14b7f2bb1cdf9324e9e1f93c70",
+    "model_sha256": "81f94ea09126fb35aa3ed1321ef82fdea80558c4728e615375d637e3bca6c437",
     "cash_alpha": 1.0,
     "cube_search_depth": 2,
     "cube_leaf_plies": 0,
@@ -50,8 +50,8 @@
       "cube_value": 1,
       "allow_double": true,
       "action_context": "post_no_double",
-      "without_policy": 0.033858515,
-      "with_policy": 0.025096049
+      "without_policy": 0.01205609,
+      "with_policy": 0.00371527
     },
     {
       "id": "owned cube double-take is allowed",
@@ -59,8 +59,8 @@
       "cube_value": 2,
       "allow_double": true,
       "action_context": "post_no_double",
-      "without_policy": 0.35979488,
-      "with_policy": 0.35979488
+      "without_policy": 0.356837119,
+      "with_policy": 0.356837119
     },
     {
       "id": "centered cube at 32 has cash right",
@@ -68,8 +68,8 @@
       "cube_value": 32,
       "allow_double": true,
       "action_context": "post_no_double",
-      "without_policy": 0.258897154,
-      "with_policy": 0.192742938
+      "without_policy": 0.253411976,
+      "with_policy": 0.186605245
     },
     {
       "id": "cube 64 is dead",
@@ -77,8 +77,8 @@
       "cube_value": 64,
       "allow_double": true,
       "action_context": "post_no_double",
-      "without_policy": 0.181788481,
-      "with_policy": 0.181788481
+      "without_policy": 0.169105267,
+      "with_policy": 0.169105267
     },
     {
       "id": "future doubles disabled",
@@ -86,8 +86,8 @@
       "cube_value": 1,
       "allow_double": false,
       "action_context": "post_no_double",
-      "without_policy": 0.295055672,
-      "with_policy": 0.295055672
+      "without_policy": 0.28769536,
+      "with_policy": 0.28769536
     },
     {
       "id": "post-double-take path drops cash policy",
@@ -95,8 +95,8 @@
       "cube_value": 2,
       "allow_double": true,
       "action_context": "post_double_take",
-      "without_policy": 0.22473284,
-      "with_policy": 0.22473284
+      "without_policy": 0.216928588,
+      "with_policy": 0.216928588
     }
   ]
 }

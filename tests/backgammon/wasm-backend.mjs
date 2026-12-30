@@ -41,10 +41,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const BG_ROOT = resolve(HERE, '../../docs/backgammon');
 
 const EXPECTED_SHA = {
-  engineSourceSha: '506a7d526e37bb12630983a296951fa6dc3a7c5f',
-  enginePackageVersion: '0.3.0',
-  wasmScalarSha256: '5690c028e181bc91ead567ea83b5922c3c00822a908132f5a161c073496fd4df',
-  wasmSimdSha256: 'b7cc410133cc33e15fbc8d407f587e57734ec1aef9e0ea6d884d5a2e1b7cb1b3',
+  engineSourceSha: '15fa422f9af1ce14b7f2bb1cdf9324e9e1f93c70',
+  enginePackageVersion: '0.3.1',
+  wasmScalarSha256: 'eabcf4210bce4df09c9200f2799c373fc7847a5f7766df7f8cb105f8294eb274',
+  wasmSimdSha256: '6208a7d25b8951eea2619ecef77abad803a7f6835b1a86c7aa6bbfa230aa836c',
 };
 
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
