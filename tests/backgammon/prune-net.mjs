@@ -22,9 +22,9 @@ import { Game, ROLLING } from '../../docs/backgammon/src/game.js';
 import { NeuralNet, flipPerspective } from '../../docs/backgammon/src/nn.js';
 import { generateMoves } from '../../docs/backgammon/src/rules.js';
 
-const EXPECTED_MODEL_SHA256 = 'ec7982052e640ecf200582b7ec2bc521387912d64bdf447cf6f024924dec9465';
-const EXPECTED_PRUNE_BYTES = 317_305;
-const EXPECTED_PRUNE_SHA256 = '9f8ba3f42bbdeb0be75a761b5157ad8d7b707093ceb5a4214214471532ff9379';
+const EXPECTED_MODEL_SHA256 = '81f94ea09126fb35aa3ed1321ef82fdea80558c4728e615375d637e3bca6c437';
+const EXPECTED_PRUNE_BYTES = 316_833;
+const EXPECTED_PRUNE_SHA256 = 'a99b5fa2ae6577f2209850c8f55dfe5fe15d1a6fd130f45e2cc4d86148d62635';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../..');

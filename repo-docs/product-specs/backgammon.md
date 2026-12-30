@@ -241,7 +241,7 @@ cubeful の深さ上限と代表局面の速度計測は `repo-docs/exec-plans/c
 
 ### 2 段葉プルーニング（Pruning Net・engine 0.2.6）
 
-`src/prune_net.json`（`198-64-32-5`, `317,305` bytes、本体 `ls_screlu_int8_swa5` から蒸留）を Worker プールおよびメインスレッドフォールバックで読み込み、2-ply / 3-ply / Cube 探索の最深段（`depth == 1` のユニーク葉 `> 16`）を 2 段階スクリーニング（既定 `7 / 0.200`）して高速化する（上位 shortlist は本体モデル `src/model.bgq1` のまま厳密に維持）。`prune_net.json` の読込・互換検証に失敗した場合は警告を出して通常の本体ネット評価へ安全にフォールバックする。
+`src/prune_net.json`（`198-64-32-5`, `316,833` bytes、本体 `w5_screlu_int8_intra_swa3` から蒸留）を Worker プールおよびメインスレッドフォールバックで読み込み、2-ply / 3-ply / Cube 探索の最深段（`depth == 1` のユニーク葉 `> 16`）を 2 段階スクリーニング（既定 `7 / 0.200`）して高速化する（上位 shortlist は本体モデル `src/model.bgq1` のまま厳密に維持）。`prune_net.json` の読込・互換検証に失敗した場合は警告を出して通常の本体ネット評価へ安全にフォールバックする。
 
 ### ベアオフの厳密解（2026-08-28）
 
